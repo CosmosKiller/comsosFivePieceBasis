@@ -5,6 +5,7 @@
 
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
+#include <freertos/timers.h>
 
 #include <door_intercom_task.h>
 #include <evt_service_task.h>
@@ -12,12 +13,18 @@
 static const char *TAG = "door_intercom_task";
 
 static bool s_initialized = false;
+static TimerHandle_t s_debounce_timer = NULL;
+/** Last level posted to EVT (-1 = none yet). */
+static int s_last_reported = -1;
 
-static void IRAM_ATTR door_intercom_task_doorbell_isr_handler(void *pArg)
+static void door_intercom_debounce_cb(TimerHandle_t xTimer)
 {
-    (void)pArg;
-    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+    (void)xTimer;
     int level = gpio_get_level(DOORBELL_PIN);
+    if (level == s_last_reported) {
+        return;
+    }
+    s_last_reported = level;
 
     /* HIGH = pressed (tact to 3V3 + PD). Matter updates run on C6 via bridge. */
     evt_service_event_t evt = {
@@ -26,7 +33,15 @@ static void IRAM_ATTR door_intercom_task_doorbell_isr_handler(void *pArg)
         .timestamp = 0,
         .value = level,
     };
-    evt_service_post_from_isr(&evt, &xHigherPriorityTaskWoken);
+    evt_service_post(&evt);
+}
+
+static void IRAM_ATTR door_intercom_task_doorbell_isr_handler(void *pArg)
+{
+    (void)pArg;
+    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+    /* Retrigger debounce window on every edge; level sampled when quiet. */
+    xTimerResetFromISR(s_debounce_timer, &xHigherPriorityTaskWoken);
     portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }
 
@@ -44,9 +59,19 @@ esp_err_t door_intercom_task_init(void)
         .intr_type = GPIO_INTR_ANYEDGE,
     };
     gpio_config(&doorbell_conf);
+
+    s_debounce_timer = xTimerCreate("doorbell_db", pdMS_TO_TICKS(DEBOUNCE_TIME_MS), pdFALSE, NULL,
+                                    door_intercom_debounce_cb);
+    if (s_debounce_timer == NULL) {
+        ESP_LOGE(TAG, "doorbell debounce timer create failed");
+        return ESP_ERR_NO_MEM;
+    }
+
+    s_last_reported = gpio_get_level(DOORBELL_PIN);
     gpio_isr_handler_add(DOORBELL_PIN, door_intercom_task_doorbell_isr_handler, NULL);
 
-    ESP_LOGI(TAG, "Doorbell initialized (GPIO%d, tact→3V3+PD)", DOORBELL_PIN);
+    ESP_LOGI(TAG, "Doorbell initialized (GPIO%d, tact→3V3+PD, debounce %dms)", DOORBELL_PIN,
+             DEBOUNCE_TIME_MS);
     s_initialized = true;
     return ESP_OK;
 }

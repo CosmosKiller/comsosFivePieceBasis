@@ -10,7 +10,9 @@
 #include <esp_err.h>
 #include <esp_matter.h>
 
-#define SENSOR_PIN GPIO_NUM_20 /*!< Binary sensor input GPIO */
+#define SENSOR_PIN GPIO_NUM_20 /*!< Binary sensor input GPIO — reed, tact→3V3 + PD */
+/** Software debounce for reed contact (same idea as SKU5 doorbell/tamper). */
+#define BINARY_SENSOR_DEBOUNCE_MS 30
 
 using binary_sensor_cb_t = void (*)(uint16_t endpoint_id, bool occupied, void *user_data);
 

@@ -15,7 +15,8 @@ extern "C" {
 #include <freertos/FreeRTOS.h>
 
 #define LED_PIN          GPIO_NUM_22 /*!< P4 GPIO22 — status LED (event aggregator) */
-#define DEBOUNCE_TIME_MS 200
+/** Software debounce for doorbell + tamper only (PIR uses TRIGGER_TIME_MS). */
+#define DEBOUNCE_TIME_MS 30
 
 #define EVT_SERVICE_TASK_STACK_SIZE 3072
 #define EVT_SERVICE_TASK_PRIORITY   5

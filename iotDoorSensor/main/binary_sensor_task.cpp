@@ -4,6 +4,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/task.h>
+#include <freertos/timers.h>
 #include <lib/support/CodeUtils.h>
 
 #include <binary_sensor_task.h>
@@ -24,6 +25,8 @@ typedef struct {
     bool is_started;
     QueueHandle_t level_queue;
     TaskHandle_t worker_task;
+    TimerHandle_t debounce_timer;
+    int last_reported; /*!< -1 before first publish */
 } binary_sensor_ctx_t;
 
 static binary_sensor_ctx_t s_ctx;
@@ -82,19 +85,30 @@ static void binary_sensor_worker(void *arg)
     }
 }
 
-static void IRAM_ATTR binary_sensor_isr_handler(void *arg)
+static void binary_sensor_debounce_cb(TimerHandle_t xTimer)
 {
-    (void)arg;
+    (void)xTimer;
+    const bool level = gpio_get_level(SENSOR_PIN);
+    if ((int)level == s_ctx.last_reported) {
+        return;
+    }
+    s_ctx.last_reported = (int)level;
 
     if (s_ctx.level_queue == NULL) {
         return;
     }
-
-    const bool level = gpio_get_level(SENSOR_PIN);
     const binary_sensor_level_evt_t evt = {.level = level};
+    xQueueSend(s_ctx.level_queue, &evt, 0);
+}
 
+static void IRAM_ATTR binary_sensor_isr_handler(void *arg)
+{
+    (void)arg;
+    if (s_ctx.debounce_timer == NULL) {
+        return;
+    }
     BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-    xQueueSendFromISR(s_ctx.level_queue, &evt, &xHigherPriorityTaskWoken);
+    xTimerResetFromISR(s_ctx.debounce_timer, &xHigherPriorityTaskWoken);
     portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
 }
 
@@ -170,6 +184,14 @@ esp_err_t binary_sensor_task_init(binary_sensor_config_t *pConfig)
         return ESP_ERR_NO_MEM;
     }
 
+    s_ctx.debounce_timer = xTimerCreate("reed_db", pdMS_TO_TICKS(BINARY_SENSOR_DEBOUNCE_MS), pdFALSE, NULL,
+                                        binary_sensor_debounce_cb);
+    if (s_ctx.debounce_timer == NULL) {
+        ESP_LOGE(TAG, "reed debounce timer create failed");
+        return ESP_ERR_NO_MEM;
+    }
+    s_ctx.last_reported = -1;
+
     binary_sensor_gpio_init();
 
     s_ctx.config = pConfig;
@@ -197,9 +219,11 @@ esp_err_t binary_sensor_task_start(void)
         return err;
     }
 
-    binary_sensor_handle_level(gpio_get_level(SENSOR_PIN));
+    const bool level = gpio_get_level(SENSOR_PIN);
+    s_ctx.last_reported = (int)level;
+    binary_sensor_handle_level(level);
 
     s_ctx.is_started = true;
-    ESP_LOGI(TAG, "Binary sensor ISR started");
+    ESP_LOGI(TAG, "Binary sensor ISR started (debounce %dms)", BINARY_SENSOR_DEBOUNCE_MS);
     return ESP_OK;
 }

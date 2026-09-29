@@ -36,7 +36,7 @@ typedef enum {
  */
 typedef enum {
     EVT_TYPE_TRIGGERED, /*!< Motion, open, or press detected */
-    EVT_TYPE_SUSTAINED, /*!< Condition still active after debounce/timer */
+    EVT_TYPE_SUSTAINED, /*!< Condition still active after PIR sustained timer */
     EVT_TYPE_CLEARED,   /*!< Condition cleared */
 } evt_type_t;
 
