@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "cosmos-sku1")(type "KiCad")(uri "${KIPRJMOD}/cosmos-sku1.pretty")(options "")(descr "Cosmos SKU1 footprints"))
+)

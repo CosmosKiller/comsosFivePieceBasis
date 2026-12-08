@@ -1,0 +1,32 @@
+(version 1)
+
+; Cosmos iotDoorSensor — mirrored from Flux pcb-fabrication-rules~o3
+; JLCPCB standard 2-layer locked rules
+
+(rule "mcp_layer_constraint_F.Cu"
+  (layer "F.Cu")
+  (constraint track_width (min 0.1524mm))
+  (constraint clearance (min 0.1524mm))
+  (constraint via_diameter (min 0.6mm))
+  (constraint hole_size (min 0.3mm))
+)
+
+(rule "mcp_layer_constraint_B.Cu"
+  (layer "B.Cu")
+  (constraint track_width (min 0.1524mm))
+  (constraint clearance (min 0.1524mm))
+  (constraint via_diameter (min 0.6mm))
+  (constraint hole_size (min 0.3mm))
+)
+
+(rule "JLCPCB_edge_clearance"
+  (constraint edge_clearance (min 0.3mm))
+)
+
+(rule "JLCPCB_via_annular"
+  (constraint annular_width (min 0.15mm))
+)
+
+(rule "JLCPCB_hole_to_hole"
+  (constraint hole_to_hole (min 0.25mm))
+)

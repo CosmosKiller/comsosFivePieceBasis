@@ -253,12 +253,12 @@ Target fab: **JLCPCB standard 2-layer** (capability floor is 5 mil / 5 mil; we k
 
 ### ECAD / schematics (Phase 6 tracking)
 
-Firmware GPIO + Flux prompts in this file are the **source of truth** until Gerbers land. SKU 1 Gerber/BOM/CPL exported Sep 2026.
+Firmware GPIO + Flux prompts in this file are the **source of truth** until Gerbers land. SKU 1 Gerber/BOM/CPL exported Sep 2026 — **re-export Gerbers** after M2 NPTH holes (Sep 2026). SKU 1 also has an in-repo KiCad replica at `hardware/iotDoorSensor/` (schematic + placement; traces not imported — Flux remains the fab source).
 
 
 | SKU                        | Flux / schematic status                                                                              | Link                                                                             |
 | -------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| iotDoorSensor (1)          | **Fab-ready** — DRC clean; BOM + MPNs synced in Flux; Gerber/BOM/CPL exported; order / bring-up next | [cosmos-iotDoorSensor](https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o) |
+| iotDoorSensor (1)          | **Fab-ready** in Flux. **KiCad replica** at `hardware/iotDoorSensor/` (ERC clean; Flux centroids; unrouted) | [cosmos-iotDoorSensor](https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o) |
 | iotDualModeBtn (2)         | Prompt + BOM ready — layout next                                                                     | *Add project URL when shared*                                                    |
 | iotEnvironmentalSensor (3) | **Platform agreed:** Waveshare C5-Touch-LCD-2.8 + Flux carrier (**SGP41**); see ARCHITECTURE.md           | *Add carrier Flux URL when shared*                                               |
 | iotBedsideLamp (4)         | Prompt + BOM ready (Ø50 mm)                                                                          | *Add project URL when shared*                                                    |
@@ -278,7 +278,8 @@ When a Flux or KiCad project is public (or in a private hardware repo), paste th
 **Module:** [Seeed XIAO ESP32-C6](https://wiki.seeedstudio.com/xiao_esp32c6_getting_started/)  
 **Matter (test):** VID **65522** (`0xFFF2`), PID **32769** (`0x8001`)  
 **Role:** Matter door/window contact sensor, status LEDs, optional panic/alarm outputs, battery reporting.  
-**Flux:** [cosmos-iotDoorSensor](https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o) — **fab-ready** (schematic + layout + DRC clean; BOM/MPNs synced; Gerber + BOM + CPL exported).
+**Flux:** [cosmos-iotDoorSensor](https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o) — **fab-ready** (schematic + layout + DRC clean; BOM/MPNs synced; **2× M2 NPTH**; re-export Gerbers before order).  
+**KiCad replica:** `hardware/iotDoorSensor/` — same nets, GPIO, BOM MPNs, 30×90 mm R5 outline, MH1/MH2, and live Flux centroids. Board design rules + netclasses mirror Flux [`pcb-fabrication-rules~o3`](https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o/files/pcb-fabrication-rules~o3) (6/10 mil, vias 0.6/0.3, VBAT 0.5 / 3V3·GND 0.4, edge 0.3). XIAO is a reduced-pin `cosmos-sku1` symbol/footprint (used pins only). Copper traces are **not** imported (ratsnest only). Do not order from the KiCad board until it is routed and DRC-clean.
 
 ### Product decisions (locked for v1 carrier)
 
@@ -287,10 +288,12 @@ When a Flux or KiCad project is public (or in a private hardware repo), paste th
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Form          | **30 × 90 mm** 2-layer PCB, **5 mm** corner radius                                                                           |
 | Module        | Seeed XIAO ESP32-C6; USB-C on module = charge + flash only                                                                   |
-| Battery       | **1S** pouch via **JST-PH 2.0** right-angle header (**U2** `S2B-PH-K-S(LF)(SN)`) → XIAO BAT+/BAT−                            |
+| Battery       | **1S** pouch **103450** (3.7 V, **2000 mAh**, **50 × 34 × 10 mm**) via **JST-PH 2.0** (**U2** `S2B-PH-K-S(LF)(SN)`). Enclosure pocket: **55 × 36 × 12 mm** (PCM + swell). |
 | Buzzers       | **Two channels, same MPN** — PUI **AI-1223-TWT-3V-2-R** on GPIO22 (BZ2/arm) and GPIO23 (BZ1/alarm); **D1+D2 1N4148W flybacks both stuffed** |
 | Reed          | Coto **CT10-1530-G1** (SMD NO)                                                                                               |
 | Factory reset | XUNPU **TS-1088-AR02016** tact to BOOT/GPIO9                                                                                 |
+| Mounting      | **2× M2 NPTH** — 2.2 mm drill, 4.5 mm copper-free, isolated from GND. Live Flux: **MH1 (−11.75, −42.00) mm**, **MH2 (+11.75, +42.00) mm** (diagonal; USB/U1 end and buzzer end). Do not use the old (−12, −37.5) pair |
+| Enclosure     | **Flux Enclosure, first print** — two-piece FDM; prompt ready below. Not IP-rated / production housing |
 
 
 
@@ -322,7 +325,7 @@ Unused in current firmware (available for carrier features): D1, D2, D6–D8, D1
 
 Copy into Flux when iterating the carrier (board size / JST already locked in the live project):
 
-> **Status:** Fab-ready (Sep 2026) — DRC clean; BOM/MPNs synced in Flux (incl. D1/D2 stuffed); Gerber + BOM + CPL exported. Next: JLCPCB order + carrier bring-up. Project: [https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o](https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o)
+> **Status:** Fab-ready (Sep 2026) — DRC clean; BOM/MPNs synced; 2× M2 NPTH (live coords below). Enclosure thread [SKU1 enclosure](https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o?thread=e5ea91ae-3766-4179-80cc-0a6955111ad5) — **blocked on 1S pouch L×W×T**. **Re-export Gerbers** then JLCPCB. Project: [https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o](https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o)
 
 ```text
 Design / finish a 2-layer carrier PCB for the "Cosmos iotDoorSensor" — compact Wi-Fi Matter door/window contact sensor.
@@ -331,6 +334,7 @@ Form:
 - Board outline 30 × 90 mm, 5 mm corner radius, 2 layers, 1.6 mm FR4, 1 oz.
 - Seeed XIAO ESP32-C6 castellated; USB-C on the module accessible for charge + flash.
 - Keep the antenna area at the module end clear: no copper or components under the on-module PCB antenna.
+- Two M2 NPTH mounting holes only: 2.2 mm drill, 4.5 mm copper-free keepout, not in GND pour. Live: MH1 (−11.75, −42.00) mm, MH2 (+11.75, +42.00) mm.
 
 Power:
 - U2: JST-PH 2.0 right-angle 2-pin S2B-PH-K-S(LF)(SN) for 1S Li-ion pouch (3.7 V nominal, 4.2 V max). Edge-accessible mating.
@@ -348,11 +352,50 @@ Digital outputs (3.3 V, active high):
 - First fab: **BZ1, BZ2, D1, D2 all mandatory** — do not DNP or exclude from BOM.
 
 Layout:
-- Schematic + layout + DRC clean in Flux. Solid GND pour; antenna keep-out; test pads BAT+/3V3/GND/ADC.
+- Schematic + layout + DRC clean in Flux. Solid GND pour; antenna keep-out; test pads BAT+/3V3/GND/ADC; 2× M2 NPTH isolated from pour.
 - Do not reassign GPIOs. Passives and diodes use locked MPNs from HARDWARE.md BOM.
 ```
 
+### Flux enclosure prompt (ready to send)
 
+**Thread (opened 2026-09-29):** [SKU1 enclosure](https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o?thread=e5ea91ae-3766-4179-80cc-0a6955111ad5) — preflight done; CAD **stopped** for missing 1S pouch envelope. Reply on **this** thread with L×W×T (or a part number). Do **not** use the PCB schematic thread.
+
+**Chat message (≤1000 chars):**
+
+```text
+Design a first-print 3D-printable enclosure for the existing cosmos-iotDoorSensor PCB only. Do not move parts, change the 30×90 mm outline, GPIOs, nets, MPNs, or copper. Use the attached spec: two-piece FDM (base + lid), M2 bosses on MH1/MH2, USB-C edge access, reed/magnet window on the SW1 long edge, vents over BZ1/BZ2, recessed factory-reset, LED windows, 1S pouch pocket to U2, thin plastic only over the XIAO antenna. Prototype fit-check — not IP-rated. Export STL when the preview fits the board.
+```
+
+**Attachment** (`sku1-enclosure-spec.md`):
+
+```text
+# SKU 1 — first-print enclosure (Flux Enclosure)
+
+PCB is locked. Fit the case to the live board. Do not edit schematic, layout, or holes.
+
+## Board (do not change)
+- Outline 30 × 90 mm, 5 mm corner radius, 1.6 mm FR4, 2-layer.
+- Origin = board center.
+- U1 Seeed XIAO ESP32-C6, USB-C at the U1 short edge (charge + flash). Antenna at the module end opposite USB — no metal, no thick carbon, no bosses over the on-module PCB antenna. Thin plastic OK.
+- Live holes (use these, not stale coords): MH1 (−11.75, −42.00) mm, MH2 (+11.75, +42.00) mm — M2, 2.2 mm NPTH, 4.5 mm copper-free, isolated from GND. Diagonal: USB/U1 end and buzzer end.
+- SW1 Coto CT10-1530-G1 reed on the +X long edge (center ~13, 1 mm). Magnet approaches from that side.
+- SW2 factory-reset tact (BOOT / GPIO9) — recessed pinhole or side hole, not a proud button.
+- BZ1 ~(7.2, 35), BZ2 ~(−7.2, 35), ~12.5 mm bodies — vent both; do not seal.
+- LED1 green / LED2 yellow / LED3 red near board mid — windows or thin-wall light pipes.
+- U2 JST-PH 2.0 right-angle — 1S **103450** pouch (50 × 34 × 10 mm, 2000 mAh). Internal pocket **55 × 36 × 12 mm** (PCM/tabs + 2 mm swell). Pigtail toward U2; pouch not on the PCB.
+
+## Case
+- Two-piece FDM (base + lid), PETG preferred (PLA OK for first print).
+- Walls ≥ 2 mm; M2 heat-set inserts or printed bosses aligned to MH1/MH2.
+- USB-C fully accessible with a cable plugged (module jack is the product port).
+- Door/window contact: slim wall-mount; magnet lives on the door, reed on the case/SW1 edge. Leave a flat face on the reed side.
+- Snap or 2–4 lid screws; keep first print simple (no living hinges, no IP gasket).
+- Internal clearance for buzzers (~12.5 mm tall), XIAO + USB, JST mating.
+
+## Done when
+- Preview shows the live PCB seated on the two M2 bosses with USB, reed face, buzzer vents, reset, and LEDs usable.
+- STL (and STEP if available) export-ready. Report wall thickness, boss IDs, and cutout list.
+```
 
 ### Bill of materials (prototype — locked)
 
@@ -363,7 +406,7 @@ Passives and diodes below are **locked** for JLCPCB. Confirm LCSC stock codes at
 | -------- | --- | ------------------------------------------------------ | ---------------------------------------------- |
 | U1       | 1   | Seeed XIAO ESP32-C6 (**113991254**)                    | Matter MCU module                              |
 | U2       | 1   | JST **S2B-PH-K-S(LF)(SN)**                             | Right-angle PH 2.0, 1S pouch — C173752         |
-| BAT1     | 1   | 1S Li-ion pouch                                        | Off-board; 3.7 V nominal                       |
+| BAT1     | 1   | 1S LiPo **103450** 3.7 V **2000 mAh**                  | **50 × 34 × 10 mm**; off-board JST to U2; pocket 55 × 36 × 12 mm |
 | SW1      | 1   | Coto **CT10-1530-G1**                                  | Reed NO, SMD                                   |
 | SW2      | 1   | XUNPU **TS-1088-AR02016**                              | Factory reset — GPIO9 — C720477                |
 | R1, R2   | 2   | Yageo **RC0603FR-07100KL** (100 kΩ 1% 0603)            | Battery divider — C25803                       |
@@ -391,8 +434,12 @@ Passives and diodes below are **locked** for JLCPCB. Confirm LCSC stock codes at
 - [x] HA low-battery package — `[home-assistant/packages/cosmos_door_sensor.yaml](../home-assistant/packages/cosmos_door_sensor.yaml)` installed and notifying; fleet/OTA in [cosmos-ha-field](https://github.com/CosmosKiller/cosmos-ha-field)
 - [x] Flux carrier: layout + DRC clean; BOM locked in HARDWARE.md
 - [x] Flux: R1–R9 / C1–C2 MPNs applied; **D1 and D2** both in BOM (first batch)
-- [x] Gerber + BOM + CPL exported from Flux (fab package ready)
+- [x] Flux: **2× M2 NPTH** mounting holes (live: MH1 −11.75/−42.00, MH2 +11.75/+42.00)
+- [ ] Re-export **Gerber + drill** (holes added after last fab zip); BOM/CPL unchanged
 - [ ] JLCPCB order + carrier bring-up (reed + both buzzers + both flybacks)
+- [x] Flux Enclosure thread opened — [SKU1 enclosure](https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o?thread=e5ea91ae-3766-4179-80cc-0a6955111ad5) / CAD [IoT Door Sensor Enclosure](https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o?thread=bc0ca4bd-c4f5-4181-aee4-09f235493ede)
+- [x] Flux Enclosure: **103450** envelope authorized (pocket 55 × 36 × 12 mm)
+- [ ] Flux Enclosure: first-print base+lid CAD candidate exists ([Enclosure Preflight](https://www.flux.ai/cosmoskiller/cosmos-iotdoorsensor~7o/files/enclosure-preflight~jg)) — **do not print yet**; lid posts clash PCB; U1/BZ1 clearance <2 mm; redesign blocked on Flux rate limit until ~2026-11-27 04:40 UTC
 
 
 

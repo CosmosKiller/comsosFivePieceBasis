@@ -14,3 +14,14 @@ sdkconfig.old
 out
 build
 managed_components
+
+# KiCad MCP / local session junk
+hardware/**/.mcp-backups/
+hardware/**/.kicad-mcp/
+hardware/**/output/
+hardware/**/*_drc_violations.json
+hardware/**/drc-report.txt
+hardware/**/*.kicad_prl
+hardware/**/*_2d_view.png
+hardware/**/fp-info-cache
+hardware/**/*-backups/

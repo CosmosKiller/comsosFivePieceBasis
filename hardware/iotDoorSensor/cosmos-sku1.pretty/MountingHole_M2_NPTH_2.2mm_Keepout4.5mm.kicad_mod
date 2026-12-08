@@ -1,0 +1,42 @@
+(footprint "MountingHole_M2_NPTH_2.2mm_Keepout4.5mm"
+  (version 20241229)
+  (generator "kicad-mcp")
+  (generator_version "9.0")
+  (layer "F.Cu")
+  (descr "M2 NPTH 2.2 mm drill, 4.5 mm copper-free keepout, isolated from GND")
+  (tags "mounting hole M2 NPTH")
+
+  (property "Reference" "REF**" (at 0 -3 0)
+    (layer "F.SilkS")
+    (uuid "7a1b94c3-cea9-400a-b74a-a027ff1a987d")
+    (effects (font (size 1 1) (thickness 0.15)))
+  )
+  (property "Value" "MountingHole_M2_NPTH_2.2mm_Keepout4.5mm" (at 0 3 0)
+    (layer "F.Fab")
+    (uuid "a31ea510-0dce-4bdd-ac2c-6b958efd426b")
+    (effects (font (size 1 1) (thickness 0.15)))
+  )
+  (property "Datasheet" "" (at 0 0 0)
+    (layer "F.Fab")
+    (uuid "baa85ae2-54e7-4299-907c-fb10a67215be")
+    (effects (font (size 1 1) (thickness 0.15)))
+  )
+
+  (fp_rect
+    (start -2.25 -2.25)
+    (end 2.25 2.25)
+    (stroke (width 0.05) (type default))
+    (fill none)
+    (layer "F.CrtYd")
+    (uuid "0bc551bb-3ad8-4f29-864f-83d9902866e0")
+  )
+
+  (pad "1" np_thru_hole circle
+    (at 0 0)
+    (size 4.5 4.5)
+    (drill 2.2)
+    (layers "*.Cu" "*.Mask")
+    (uuid "74934cd8-9cf8-4724-bed4-b6629d87cabf")
+  )
+
+)

@@ -1,0 +1,122 @@
+(footprint "Seeed_XIAO_ESP32C6"
+  (version 20241229)
+  (generator "kicad-mcp")
+  (generator_version "9.0")
+  (layer "F.Cu")
+  (descr "Approximate Seeed XIAO ESP32-C6 courtyard for SKU1 (used pins only)")
+  (tags "Seeed XIAO ESP32-C6 module")
+
+  (property "Reference" "REF**" (at 0 -1.27 0)
+    (layer "F.SilkS")
+    (uuid "b4841c11-fa7c-4736-a768-6e8263b95fd4")
+    (effects (font (size 1 1) (thickness 0.15)))
+  )
+  (property "Value" "Seeed_XIAO_ESP32C6" (at 0 1.27 0)
+    (layer "F.Fab")
+    (uuid "f96bbde7-b4aa-470e-aff3-ac4732627843")
+    (effects (font (size 1 1) (thickness 0.15)))
+  )
+  (property "Datasheet" "" (at 0 0 0)
+    (layer "F.Fab")
+    (uuid "5e08f013-54e7-4ce8-ba2d-0df80df382c0")
+    (effects (font (size 1 1) (thickness 0.15)))
+  )
+
+  (fp_rect
+    (start -9.5 -11.5)
+    (end 9.5 11.5)
+    (stroke (width 0.05) (type default))
+    (fill none)
+    (layer "F.CrtYd")
+    (uuid "b79ecaf2-2ed9-47c2-921f-8a1cb01e063b")
+  )
+
+  (fp_rect
+    (start -8.9 -10.7)
+    (end 8.9 10.7)
+    (stroke (width 0.12) (type default))
+    (fill none)
+    (layer "F.SilkS")
+    (uuid "d14339eb-7f2f-4c2e-8f28-f74ffcadece9")
+  )
+
+  (fp_rect
+    (start -8.75 -10.5)
+    (end 8.75 10.5)
+    (stroke (width 0.1) (type default))
+    (fill none)
+    (layer "F.Fab")
+    (uuid "9526f8d5-8a47-4de2-8d55-f8618504f607")
+  )
+
+  (pad "1" smd rect
+    (at 8.75 6.35)
+    (size 1 1.8)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "98fef6d5-c2c3-4fb5-a090-a12ecadb7053")
+  )
+
+  (pad "4" smd rect
+    (at 8.75 1.27)
+    (size 1 1.8)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "b2e1f080-674c-427e-ace9-6ed99f03328c")
+  )
+
+  (pad "5" smd rect
+    (at 8.75 -1.27)
+    (size 1 1.8)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "95bb9cbb-e7fe-4a54-b5ff-666d1d5b5840")
+  )
+
+  (pad "6" smd rect
+    (at 8.75 -3.81)
+    (size 1 1.8)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "094492a8-029e-4c8d-b6e6-da3b5d18632e")
+  )
+
+  (pad "10" smd rect
+    (at -8.75 -1.27)
+    (size 1 1.8)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "a068a907-656c-442b-8230-944c988814da")
+  )
+
+  (pad "12" smd rect
+    (at -8.75 6.35)
+    (size 1 1.8)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "80afdca8-4a71-444b-9c07-c00721c38004")
+  )
+
+  (pad "13" smd rect
+    (at -8.75 3.81)
+    (size 1 1.8)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "aaa6515f-5853-49b8-a2b9-1ca1c2fbd796")
+  )
+
+  (pad "20" smd rect
+    (at 2.54 -10.5)
+    (size 1.5 1.5)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "f28dbed9-8b23-4e66-8c51-3e67bd0d8723")
+  )
+
+  (pad "21" smd rect
+    (at -2.54 -10.5)
+    (size 1.5 1.5)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "2c711d56-9e21-403a-9df3-a85ccc90f06d")
+  )
+
+  (pad "22" smd rect
+    (at 0 10.5)
+    (size 1.5 1.5)
+    (layers "F.Cu" "F.Paste" "F.Mask")
+    (uuid "dae16ba3-bbc6-4a8b-8f81-8f15c95bd8e1")
+  )
+
+)
