@@ -1,0 +1,5 @@
+description: CosmOS slim Hosted RPC (bridge_cmd) for SKU5 P4↔C6
+version: "1.0.0"
+dependencies:
+  idf:
+    version: ">=5.3"

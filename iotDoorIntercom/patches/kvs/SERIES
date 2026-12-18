@@ -1,0 +1,6 @@
+# CosmOS patches for esp-port-for-amazon-kvs-sdk @ e0c8320
+# Apply from $KVS_SDK_PATH with: git apply -p1 <patch>
+0001-media-stream-cosmos-audio-video.patch
+0002-webrtc-bridge-cosmos-cmds.patch
+0003-streaming-only-cosmos-hooks.patch
+0004-media-stream-lan-av-quality.patch

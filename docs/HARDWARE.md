@@ -823,12 +823,13 @@ Target: `esp32c5` on Waveshare BSP. Replace `bme680_task` with **SHTC3** (+ **SG
 ## iotDoorIntercom (SKU 5)
 
 **Main board:** [Waveshare ESP32-P4-WIFI6](https://docs.waveshare.com/ESP32-P4-WIFI6) (ESP32-P4NRW32 + **ESP32-C6-MINI-1** Wi-Fi 6/BLE)  
-**Matter role:** Matter **1.5 camera** (**video + 2-way audio bring-up**) + doorbell / PIR / tamper / siren (carrier).  
+**Matter role:** doorbell / PIR / tamper / siren on **P4** (ADR-017) — **no Matter camera cluster**. C6 = Hosted Wi‑Fi/BLE adapter only.  
+**Video:** CosmOS **RTSP** on P4 (`rtsp://<p4-ip>:8554/`, H.264 + Opus).  
 **PID (test):** `0x8005` — see [MANUFACTURING.md](MANUFACTURING.md).  
-**HA:** **No package for now** — use Matter Live View + native doorbell / PIR / tamper / siren entities.  
-**Platform:** agreed 2026-09-20 — [ARCHITECTURE.md](ARCHITECTURE.md) ADR-015.
+**HA:** **No package for now** — go2rtc / Generic Camera for video + native Matter I/O entities.  
+**Platform:** ADR-016 — [ARCHITECTURE.md](ARCHITECTURE.md) (supersedes ADR-015 Matter Live View for this kit phase).
 
-> **HTTPS MJPEG** is **SKU 6** only. SKU 5 product video is Matter 1.5 on P4+C6.
+> **HTTPS MJPEG** is **SKU 6** only. SKU 5 product video is CosmOS RTSP (no Amazon KVS).
 
 ### Product decisions (locked for v1)
 
@@ -838,9 +839,9 @@ Target: `esp32c5` on Waveshare BSP. Replace `bme680_task` with **SHTC3** (+ **SG
 | Main electronics | Waveshare **ESP32-P4-WIFI6** (P4 + C6) |
 | Camera | **MIPI-CSI** on P4 — kit: **Waveshare RPi Camera (B) Rev 2.0 (OV5647)** |
 | Matter / Wi-Fi | **ESP32-C6** companion — Matter signaling + Wi-Fi 6 |
-| Video | Matter Live View (WebRTC) |
-| Audio / 2-way | Onboard **ES8311** + **NS4150B**; Matter volume defaults **254**; attrs drive codec via `BRIDGE_CMD_SET_AUDIO` |
-| Matter entities | Doorbell, PIR occupancy, tamper contact, siren OnOff (+ camera A/V) |
+| Video | CosmOS RTSP H.264 (OV5647 RAW8 **800×800**) via go2rtc/ffplay |
+| Audio / 2-way | Onboard **ES8311** + **NS4150B**; Opus on RTSP; levels via `BRIDGE_CMD_SET_AUDIO` |
+| Matter entities | Doorbell, PIR occupancy, tamper contact, siren OnOff (**no camera**) |
 | HA package | **None for now** |
 | Flux carrier | Doorbell, AM312 PIR, tamper (leaf + pogo), siren LED/piezo, 1S battery as needed |
 | Form | Outdoor doorbell / wall-mount |
@@ -850,10 +851,10 @@ Target: `esp32c5` on Waveshare BSP. Replace `bme680_task` with **SHTC3** (+ **SG
 
 | Chip | Role |
 | ---- | ---- |
-| **ESP32-P4** | MIPI-CSI capture, ISP, H.264, WebRTC media, audio (ES8311) |
-| **ESP32-C6** | Wi-Fi 6 + BLE, Matter stack / signaling (Audio + Speaker features) |
+| **ESP32-P4** | MIPI-CSI capture, ISP, H.264, RTSP, audio (ES8311), GPIO I/O |
+| **ESP32-C6** | Wi-Fi 6 + BLE Hosted `network_adapter` only (no CosmOS / Matter on C6) |
 
-Expect **two firmware images** (media_adapter on P4, matter_camera on C6) per Espressif docs. Security I/O lives on the **P4 40-pin header** — GPIO map below is firmware source of truth (do not reuse XIAO S3 Sense pins).
+Expect **two firmware images**: `cosmos_sku5_p4` (`iotDoorIntercom/p4_app`) + Espressif `network_adapter` on C6. After first-time Prog-C6 (or factory Hosted), P4 updates C6 over **Hosted SDIO OTA** from the host `slave_fw` partition — no Prog-C6 cable for routine updates. Security I/O lives on the **P4 40-pin header** — GPIO map below is firmware source of truth.
 
 ### Onboard audio (Waveshare — do not reassign)
 
@@ -978,14 +979,14 @@ Do not keep the XIAO S3 Sense (OV3660 DVP) as the camera solution on this carrie
 
 **Target:** dual image — P4 `media_adapter` + C6 `matter_camera` (esp-matter camera). Security tasks use the locked P4 GPIO map above.
 
-**App today:** `iotDoorIntercom/` — P4-side I/O source of truth (**Doorbell / PIR / Tamper / Siren** Fixed Labels + legacy OnOff call/media gate). No MJPEG (`iotSecurityCamera` / SKU 6). Dual-image Matter camera merge is separate.
+**App today:** `iotDoorIntercom/p4_app` — Matter + RTSP + GPIO on P4; C6 = `network_adapter` (ADR-017). No MJPEG (`iotSecurityCamera` / SKU 6).
 
 ---
 
 ## iotSecurityCamera (SKU 6)
 
 **Module:** [Seeed XIAO ESP32-S3 Sense](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (OV3660 DVP, PID `0x3660`)  
-**Matter role:** OnOff **stream gate** + OnOff **siren** + CSI occupancy (no Matter camera cluster).  
+**Matter role:** OnOff **stream gate** + OnOff **siren** + PIR occupancy (no Matter camera cluster).  
 **Video:** HTTPS MJPEG `GET /stream` and still JPEG `GET /capture` (both follow the stream gate).  
 **PID (test):** `0x8006` — see [MANUFACTURING.md](MANUFACTURING.md).  
 **HA:** Package wraps the MJPEG stream (UI MJPEG IP Camera + OnOff gate helpers).  
@@ -998,11 +999,12 @@ Do not keep the XIAO S3 Sense (OV3660 DVP) as the camera solution on this carrie
 | Main electronics | Seeed **XIAO ESP32-S3 Sense** |
 | Camera (now) | Onboard **OV3660** → HTTPS MJPEG `/stream` |
 | Snapshot | **`GET /capture`** — one JPEG, same stream gate as `/stream` |
-| Matter | Stream-gate OnOff + siren OnOff + CSI occupancy (+ battery if kept); **no** doorbell / PIR / tamper |
+| Matter | Stream-gate OnOff + siren OnOff + PIR occupancy + person occupancy (+ battery if kept); **no** doorbell / tamper |
 | Siren | **GPIO1 (D0)** — same blink as SKU 5; latched until the Matter siren OnOff is Off |
-| Presence | **Lab:** [espectre](https://github.com/francescopace/espectre) CSI → Matter occupancy (`kRFSensing`). Not field-validated |
+| Presence | **GPIO2 (D1)** — AM312-style PIR, active-high, 10 kΩ pull-down. Does not trip the siren |
+| Person | **Lab:** `pedestrian_detect` on a copied JPEG → second occupancy endpoint (`kVision`). Does not trip the siren |
 | Form | Compact wall / shelf security cam |
-| Out of scope | Doorbell, PIR, tamper (SKU 5 only) |
+| Out of scope | Doorbell, tamper (SKU 5 only) |
 
 ### Controls (v1)
 
@@ -1010,7 +1012,7 @@ Do not keep the XIAO S3 Sense (OV3660 DVP) as the camera solution on this carrie
 |--------|----------|
 | Stream gate | Matter OnOff — enables / disables MJPEG clients |
 | Siren | Matter OnOff — GPIO1 (XIAO D0), active-high. NPN + piezo; do not source the buzzer from the pin |
-| Presence | Matter occupancy — Wi-Fi CSI (ESPectre), no extra GPIO |
+| Presence | Matter occupancy — PIR on GPIO2 (XIAO D1), active-high |
 | Factory reset | GPIO0 (BOOT) long-press |
 | HTTPS cert | Embedded Beta self-signed (`main/certs/`) |
 
@@ -1030,10 +1032,13 @@ Camera DVP pins stay in `cam_task.h`. Do not reuse them for the siren.
 | XIAO pin | ESP GPIO | Firmware | Function |
 | -------- | -------- | -------- | -------- |
 | D0 | **GPIO1** | `ALARM_LED_PIN` | Siren, active-high via NPN |
+| D1 | **GPIO2** | `PIR_PIN` | PIR (AM312) OUT, active-high, 10 kΩ to GND |
 | D4 | **GPIO5** | `CONFIG_COSMOS_BATTERY_ADC_GPIO` | Battery ADC |
 | BOOT | **GPIO0** | `CONFIG_FACTORY_RESET_BUTTON_GPIO` | Factory reset long-press |
+| Sense mic | **GPIO42** | `PDM_MIC_CLK_GPIO` | Onboard PDM clock (I2S0) |
+| Sense mic | **GPIO41** | `PDM_MIC_DIN_GPIO` | Onboard PDM data |
 
 ### Firmware modules
 
-**App:** `iotSecurityCamera/` — `cam_task` + `http_stream_task` + Matter stream-gate OnOff + siren OnOff (`panic_alarm_task`) + `csi_presence_task` (ESPectre). Doorbell / PIR / tamper are not in this app.
+**App:** `iotSecurityCamera/` — `cam_task` + `http_stream_task` (HTTPS MJPEG) + `rtsp_stream_task` (plain RTSP MJPEG+L16) + `pdm_mic_task` + Matter stream-gate OnOff + siren OnOff (`panic_alarm_task`) + `pir_presence_task` (GPIO2) + `person_detect_task`. Doorbell and tamper are not in this app. RTSP URL `rtsp://<ip>:554/` is gated by the same stream OnOff (no TLS on A/V).
 

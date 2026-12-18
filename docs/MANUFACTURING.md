@@ -1,6 +1,6 @@
 # Manufacturing — factory data, QR codes, and beta bundles
 
-Per-device Matter credentials live in a dedicated `**fctry**` flash partition (`0x3E0000`, 24 KiB). Application firmware is **identical** for every unit of a SKU; only the factory partition (and optional `esp_secure_cert`) differs per board.
+Per-device Matter credentials live in a dedicated `**fctry**` flash partition (24 KiB). SKUs 1, 2, and 4 (XIAO ESP32-C6, 4 MB) keep it at `0x3E0000`. SKU 3 (`iotEnvironmentalSensor`, 32 MB C5 board) keeps it at `0x1FE0000`. SKU 6 (`iotSecurityCamera`, 8 MB Sense) keeps it at `0x7E0000`. `flash_unit.sh` reads the offset from that app’s `partitions.csv`. Application firmware is **identical** for every unit of a SKU; only the factory partition (and optional `esp_secure_cert`) differs per board.
 
 Scripts: `[tools/mfg/](../tools/mfg/)`  
 Pi / HA side of beta kits: [cosmos-ha-field](https://github.com/CosmosKiller/cosmos-ha-field)
@@ -140,7 +140,7 @@ Output lands under `out/mfg/<sku>/fff2_<pid>/`:
 | Artifact                             | Purpose                                                                |
 | ------------------------------------ | ---------------------------------------------------------------------- |
 | `summary-*.csv`                      | **QR** (`qrcode` column), manual code, passcode, discriminator, serial |
-| `*-partition.bin` (or `*_fctry.bin`) | Factory NVS partition → flash at `0x3E0000`                            |
+| `*-partition.bin` (or `*_fctry.bin`) | Factory NVS partition → flash at the `fctry` offset in that app’s `partitions.csv` (`0x3E0000` on SKUs 1, 2, and 4; `0x1FE0000` on SKU 3; `0x7E0000` on SKU 6) |
 | `*_esp_secure_cert.bin`              | DAC in secure cert partition → flash at `0xD000`                       |
 | Per-unit UUID subfolder              | One directory per generated device                                     |
 
@@ -188,7 +188,7 @@ esptool.py --port $ESPPORT write_flash \
   0x3E0000 <unit>-partition.bin
 ```
 
-Partition table: `[partitions.csv](../iotDoorSensor/partitions.csv)` (same layout in all three apps).
+Use `0x1FE0000` for `iotEnvironmentalSensor` and `0x7E0000` for `iotSecurityCamera`. Partition tables: each app’s `partitions.csv`. SKUs 1, 2, and 4 share the 4 MB layout in `[iotDoorSensor/partitions.csv](../iotDoorSensor/partitions.csv)`. SKU 3 uses the 32 MB layout in `[iotEnvironmentalSensor/partitions.csv](../iotEnvironmentalSensor/partitions.csv)`. SKU 6 uses the 8 MB layout in `[iotSecurityCamera/partitions.csv](../iotSecurityCamera/partitions.csv)`. SKU 5 partition tables stay in the upstream P4/C6 camera projects.
 
 ---
 

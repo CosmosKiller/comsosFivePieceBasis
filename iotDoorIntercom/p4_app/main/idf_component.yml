@@ -1,0 +1,21 @@
+dependencies:
+  cosmos_matter_common:
+    path: ../../../components/cosmos_matter_common
+  espressif/button:
+    version: "*"
+  espressif/esp_hosted:
+    version: "*"
+  espressif/esp_wifi_remote:
+    version: "*"
+  # No Function EV BSP — it pulls LVGL/LCD; ES8311 is driven by p4/av_audio.c.
+  espressif/esp_video:
+    version: "*"
+  espressif/esp_cam_sensor:
+    version: "*"
+  espressif/esp_h264:
+    version: "*"
+  # v2.6+ requires ESP32-P4 silicon >= rev 3.0; Waveshare WIFI6 kits are rev < v3.
+  espressif/esp_audio_codec:
+    version: "<2.6"
+  espressif/esp_codec_dev:
+    version: "*"

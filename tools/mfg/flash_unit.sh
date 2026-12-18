@@ -35,7 +35,14 @@ if [[ -z "${FCTRY}" ]]; then
     exit 1
 fi
 
-echo "==> Flashing ${APP_DIR} firmware + factory data on ${PORT}"
+PARTITIONS="${REPO_ROOT}/${APP_DIR}/partitions.csv"
+FCTRY_OFFSET="$(awk -F, '$1 ~ /^[[:space:]]*fctry[[:space:]]*$/ { gsub(/[[:space:]]/, "", $4); print $4; exit }' "${PARTITIONS}")"
+if [[ -z "${FCTRY_OFFSET}" ]]; then
+    echo "error: no fctry row in ${PARTITIONS}" >&2
+    exit 1
+fi
+
+echo "==> Flashing ${APP_DIR} firmware + factory data at ${FCTRY_OFFSET} on ${PORT}"
 
 FLASH_ARGS=(
     --chip auto
@@ -51,7 +58,7 @@ if [[ -n "${SEC_CERT}" ]]; then
     FLASH_ARGS+=(0xd000 "${SEC_CERT}")
 fi
 
-FLASH_ARGS+=(0x3E0000 "${FCTRY}")
+FLASH_ARGS+=("${FCTRY_OFFSET}" "${FCTRY}")
 
 python -m esptool "${FLASH_ARGS[@]}"
 

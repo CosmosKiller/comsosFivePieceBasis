@@ -1,6 +1,6 @@
 /**
  * @file evt_service_task.h
- * @brief P4 event aggregator — GPIO events → bridge EVT to C6 Matter.
+ * @brief P4 event aggregator — GPIO events → Matter (local) or legacy bridge.
  */
 
 #ifndef EVT_SERVICE_TASK_H_
@@ -10,9 +10,19 @@
 extern "C" {
 #endif
 
+#include <stdint.h>
+
 #include <driver/gpio.h>
 #include <esp_err.h>
 #include <freertos/FreeRTOS.h>
+
+/** Publish doorbell/PIR/tamper snapshot (flags = which fields changed). */
+typedef void (*evt_security_io_publisher_t)(uint8_t doorbell, uint8_t pir, uint8_t tamper, uint8_t flags);
+
+/* Match legacy bridge_cmd_defs.h bit layout (ADR-016 bridge). */
+#define EVT_SEC_FLAG_DOORBELL 0x01u
+#define EVT_SEC_FLAG_PIR      0x02u
+#define EVT_SEC_FLAG_TAMPER   0x04u
 
 #define LED_PIN          GPIO_NUM_22 /*!< P4 GPIO22 — status LED (event aggregator) */
 /** Software debounce for doorbell + tamper only (PIR uses TRIGGER_TIME_MS). */
@@ -44,6 +54,8 @@ typedef struct {
 } evt_service_event_t;
 
 esp_err_t evt_service_init(void);
+/** Prefer local Matter publisher (ADR-017). NULL falls back to Hosted bridge if enabled. */
+void evt_service_set_security_publisher(evt_security_io_publisher_t cb);
 esp_err_t evt_service_post(evt_service_event_t *evt);
 esp_err_t evt_service_post_from_isr(evt_service_event_t *evt, BaseType_t *woken);
 

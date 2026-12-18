@@ -1,0 +1,261 @@
+diff --git a/components/media_stream/include/media_stream.h b/components/media_stream/include/media_stream.h
+index ed082e8..106d223 100644
+--- a/components/media_stream/include/media_stream.h
++++ b/components/media_stream/include/media_stream.h
+@@ -497,6 +497,27 @@ void opus_frame_grabber_set_mute(bool mute);
+  */
+ bool opus_frame_grabber_is_muted(void);
+ 
++/**
++ * @brief Apply Matter MicrophoneVolumeLevel (1–254) + mute to the ES8311 mic path.
++ *
++ * Stores desired levels and applies when the codec is open (Live View). Soft-mute
++ * (silence frames) is always updated immediately via opus_frame_grabber_set_mute.
++ *
++ * @param matter_vol Camera AVSM MicrophoneVolumeLevel (1–254)
++ * @param mute true to mute
++ */
++void media_stream_set_microphone_control(uint8_t matter_vol, bool mute);
++
++/**
++ * @brief Apply Matter SpeakerVolumeLevel (1–254) + mute to the ES8311 speaker / PA path.
++ *
++ * Stores desired levels and applies when the speaker codec is open (Live View).
++ *
++ * @param matter_vol Camera AVSM SpeakerVolumeLevel (1–254)
++ * @param mute true to mute (drives esp_codec_dev_set_out_mute / PA)
++ */
++void media_stream_set_speaker_control(uint8_t matter_vol, bool mute);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/components/media_stream/src/OpusAudioPlayer.c b/components/media_stream/src/OpusAudioPlayer.c
+index 7767066..14454bc 100644
+--- a/components/media_stream/src/OpusAudioPlayer.c
++++ b/components/media_stream/src/OpusAudioPlayer.c
+@@ -48,6 +48,39 @@ static rb_handle_t rb_handle;
+  * (e.g. P4-EYE) use the no-op playback stub and never touch this handle. */
+ #if BSP_CAPS_AUDIO_SPEAKER
+ static esp_codec_dev_handle_t spk_codec_dev = NULL;
++/* Matter AVSM SpeakerVolumeLevel (1–254); applied on codec open / SET_AUDIO. */
++static uint8_t s_desired_spk_vol = 254;
++static bool s_desired_spk_mute = false;
++
++static int matter_vol_to_out_vol(uint8_t v)
++{
++    if (v < 1) {
++        v = 1;
++    }
++    if (v > 254) {
++        v = 254;
++    }
++    /* Map 1–254 → 1–100 for esp_codec_dev_set_out_vol. */
++    return 1 + ((int)(v - 1) * 99) / 253;
++}
++
++static void apply_spk_codec_levels(void)
++{
++    if (spk_codec_dev == NULL) {
++        return;
++    }
++    int out_vol = matter_vol_to_out_vol(s_desired_spk_vol);
++    int ret = esp_codec_dev_set_out_vol(spk_codec_dev, out_vol);
++    if (ret != ESP_CODEC_DEV_OK) {
++        ESP_LOGW(TAG, "set_out_vol failed: %d", ret);
++    }
++    ret = esp_codec_dev_set_out_mute(spk_codec_dev, s_desired_spk_mute);
++    if (ret != ESP_CODEC_DEV_OK) {
++        ESP_LOGW(TAG, "set_out_mute failed: %d", ret);
++    }
++    ESP_LOGI(TAG, "Applied speaker levels matter_vol=%u out_vol=%d mute=%u", s_desired_spk_vol, out_vol,
++             (unsigned)s_desired_spk_mute);
++}
+ #endif
+ 
+ #define OPUS_PLAYER_TASK        (1)
+@@ -509,7 +542,7 @@ esp_err_t OpusAudioPlayerInit()
+             }
+             /* Volume and mute must be set AFTER open — the codec driver
+              * enables PA and unmutes during open/enable sequence. */
+-            esp_codec_dev_set_out_vol(spk_codec_dev, 90);
++            apply_spk_codec_levels();
+         }
+     }
+ #endif
+@@ -644,3 +677,21 @@ esp_err_t OpusAudioPlayerDecode(uint8_t *data, size_t size)
+ #endif
+     return ESP_OK;
+ }
++
++void media_stream_set_speaker_control(uint8_t matter_vol, bool mute)
++{
++    if (matter_vol < 1) {
++        matter_vol = 1;
++    }
++    if (matter_vol > 254) {
++        matter_vol = 254;
++    }
++#if BSP_CAPS_AUDIO_SPEAKER
++    s_desired_spk_vol = matter_vol;
++    s_desired_spk_mute = mute;
++    apply_spk_codec_levels();
++#else
++    (void)matter_vol;
++    (void)mute;
++#endif
++}
+diff --git a/components/media_stream/src/OpusFrameGrabber.c b/components/media_stream/src/OpusFrameGrabber.c
+index 760af68..fee4d15 100644
+--- a/components/media_stream/src/OpusFrameGrabber.c
++++ b/components/media_stream/src/OpusFrameGrabber.c
+@@ -70,6 +70,49 @@ static opus_encoder_data_t s_enc_data = {0};
+ 
+ #if CONFIG_IDF_TARGET_ESP32P4
+ static esp_codec_dev_handle_t mic_codec_dev = NULL;
++/* Matter AVSM MicrophoneVolumeLevel (1–254); applied on codec open / SET_AUDIO. */
++static uint8_t s_desired_mic_vol = 254;
++static bool s_desired_mic_hw_mute = false;
++
++static float matter_vol_to_mic_gain_db(uint8_t v)
++{
++    if (v < 1) {
++        v = 1;
++    }
++    if (v > 254) {
++        v = 254;
++    }
++    /* ES8311 PGA: 0–42 dB in 6 dB steps. Driver uses `db < N` thresholds, so
++     * a linear map of 200 → 33 dB landed on 30 dB (quiet). Round UP to the
++     * next 6 dB step so Matter mid/high levels are actually loud. */
++    float db = ((float)(v - 1) * 42.0f) / 253.0f;
++    int step = (int)((db + 5.999f) / 6.0f); /* ceil to 6 dB */
++    if (step < 0) {
++        step = 0;
++    }
++    if (step > 7) {
++        step = 7;
++    }
++    return (float)(step * 6);
++}
++
++static void apply_mic_codec_levels(void)
++{
++    if (mic_codec_dev == NULL) {
++        return;
++    }
++    float db = matter_vol_to_mic_gain_db(s_desired_mic_vol);
++    int ret = esp_codec_dev_set_in_gain(mic_codec_dev, db);
++    if (ret != ESP_CODEC_DEV_OK) {
++        ESP_LOGW(TAG, "set_in_gain failed: %d", ret);
++    }
++    ret = esp_codec_dev_set_in_mute(mic_codec_dev, s_desired_mic_hw_mute);
++    if (ret != ESP_CODEC_DEV_OK) {
++        ESP_LOGW(TAG, "set_in_mute failed: %d", ret);
++    }
++    ESP_LOGI(TAG, "Applied mic levels matter_vol=%u gain_db=%.1f mute=%u", s_desired_mic_vol, db,
++             (unsigned)s_desired_mic_hw_mute);
++}
+ #endif
+ 
+ #ifndef CONFIG_IDF_TARGET_ESP32P4
+@@ -177,6 +220,20 @@ static void i2s_read_task(void *arg)
+             vTaskDelay(pdMS_TO_TICKS(20));
+             continue;
+         }
++        /* Lab digital preamp: ES8311 PGA already max (42 dB). ~+15.5 dB with soft clip. */
++        {
++            int16_t *pcm = (int16_t *)tmp;
++            size_t nsamp = (size_t)s_enc_data.insize / sizeof(int16_t);
++            for (size_t i = 0; i < nsamp; i++) {
++                int32_t v = (int32_t)pcm[i] * 6;
++                if (v > 32767) {
++                    v = 32767;
++                } else if (v < -32768) {
++                    v = -32768;
++                }
++                pcm[i] = (int16_t)v;
++            }
++        }
+         /* 20 ms wait — one frame period. If the encoder is more than a frame
+          * behind, drop this sample (audio TX wants current, not stale). */
+         size_t sent = xStreamBufferSend(s_enc_data.mic_pcm_ring, tmp, s_enc_data.insize, pdMS_TO_TICKS(20));
+@@ -460,7 +517,8 @@ void *opus_encoder_init_internal(audio_capture_config_t *config)
+ 
+         // Give some time for the I2S channel to be properly enabled
+         vTaskDelay(pdMS_TO_TICKS(100));
+-        ESP_LOGD(TAG, "ESP32P4 audio codec initialized");
++        ESP_LOGI(TAG, "ESP32P4 microphone codec initialized (ES8311 path)");
++        apply_mic_codec_levels();
+ 
+         /* Mic-read split: stream buffer + dedicated high-prio i2s_read task.
+          * Capacity = 8 Opus frames of PCM; trigger = 1 frame (encoder drains
+@@ -682,3 +740,22 @@ bool opus_frame_grabber_is_muted(void)
+ {
+     return s_mic_muted;
+ }
++
++void media_stream_set_microphone_control(uint8_t matter_vol, bool mute)
++{
++    if (matter_vol < 1) {
++        matter_vol = 1;
++    }
++    if (matter_vol > 254) {
++        matter_vol = 254;
++    }
++    /* Soft-mute always works (silence frames) even before codec open. */
++    opus_frame_grabber_set_mute(mute);
++#if CONFIG_IDF_TARGET_ESP32P4
++    s_desired_mic_vol = matter_vol;
++    s_desired_mic_hw_mute = mute;
++    apply_mic_codec_levels();
++#else
++    (void)matter_vol;
++#endif
++}
+diff --git a/components/media_stream/src/esp32p4_frame_grabber.c b/components/media_stream/src/esp32p4_frame_grabber.c
+index d115237..87c9290 100644
+--- a/components/media_stream/src/esp32p4_frame_grabber.c
++++ b/components/media_stream/src/esp32p4_frame_grabber.c
+@@ -497,6 +497,27 @@ void esp32p4_frame_grabber_init(video_frame_preprocess_fn_t frame_preprocess_fn)
+         ESP_LOGE(TAG, "Failed to create run semaphore");
+         goto cleanup;
+     }
++#if USE_ESP_VIDEO_IF && H264_ENCODE
++    /* Prefer the sensor default from menuconfig so VIDIOC_S_FMT does not
++     * lock onto hardcoded 1920x1080 (ISP fifo overflow / Live View noise on
++     * Waveshare OV5647 Camera (B)). */
++    {
++        video_resolution_t desired = {.width = WIDTH, .height = HEIGHT, .fps = 30};
++#if CONFIG_CAMERA_OV5647_MIPI_DEFAULT_FMT_RAW8_800X800_50FPS
++        desired.width = 800;
++        desired.height = 800;
++#elif CONFIG_CAMERA_OV5647_MIPI_DEFAULT_FMT_RAW10_1280X960_BINNING_45FPS
++        desired.width = 1280;
++        desired.height = 960;
++#elif CONFIG_CAMERA_OV5647_MIPI_DEFAULT_FMT_RAW10_1920X1080_30FPS
++        desired.width = 1920;
++        desired.height = 1080;
++#endif
++        esp_video_if_set_desired_resolution(&desired);
++        ESP_LOGI(TAG, "Desired capture resolution: %ux%u", desired.width, desired.height);
++    }
++#endif
++
+ #if USE_ESP_VIDEO_IF
+     esp_err_t ret = esp_video_if_init();
+     if (ret != ESP_OK) {
+diff --git a/components/media_stream/src/esp_video_if.c b/components/media_stream/src/esp_video_if.c
+index 183ea0b..1014bfa 100644
+--- a/components/media_stream/src/esp_video_if.c
++++ b/components/media_stream/src/esp_video_if.c
+@@ -634,7 +634,9 @@ static esp_err_t configure_camera_format(v4l2_src_t *v4l2, uint32_t pixelformat)
+     resolution_t fallback_resolutions[] = {
+         {g_desired_resolution.width ? g_desired_resolution.width : WIDTH,
+          g_desired_resolution.height ? g_desired_resolution.height : HEIGHT},
++        {1280, 960},
+         {1280, 720},
++        {800, 800},
+         {800, 600},
+         {640, 480},
+         {320, 240}

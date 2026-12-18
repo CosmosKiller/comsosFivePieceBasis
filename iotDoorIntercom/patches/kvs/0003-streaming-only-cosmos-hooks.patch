@@ -1,0 +1,211 @@
+diff --git a/examples/streaming_only/main/CMakeLists.txt b/examples/streaming_only/main/CMakeLists.txt
+index 3c935c9..152a1c7 100644
+--- a/examples/streaming_only/main/CMakeLists.txt
++++ b/examples/streaming_only/main/CMakeLists.txt
+@@ -1,5 +1,23 @@
++if(DEFINED ENV{COSMOS_FIVE_PIECE_PATH})
++    set(COSMOS_IOT_DOOR "$ENV{COSMOS_FIVE_PIECE_PATH}/iotDoorIntercom")
++else()
++    set(COSMOS_IOT_DOOR "/home/cosmos/myProjects/pioIdfTest/cosmosFivePieceBasis/iotDoorIntercom")
++endif()
++
++set(COSMOS_P4 "${COSMOS_IOT_DOOR}/p4")
++set(COSMOS_SHARED "${COSMOS_IOT_DOOR}/shared/include")
++
+ idf_component_register(SRCS
+                         "streaming_only_main.c"
+                         "power_save_handler.c"
+                         "hosted_recovery.c"
+-                    INCLUDE_DIRS ".")
++                        "${COSMOS_P4}/cosmos_p4_security_io.c"
++                        "${COSMOS_P4}/cosmos_p4_audio.c"
++                        "${COSMOS_P4}/rtsp_av_task.c"
++                        "${COSMOS_P4}/door_intercom_task.cpp"
++                        "${COSMOS_P4}/security_module_task.cpp"
++                        "${COSMOS_P4}/panic_alarm_task.c"
++                        "${COSMOS_P4}/evt_service_task.c"
++                    INCLUDE_DIRS "." "${COSMOS_SHARED}" "${COSMOS_P4}")
++
++set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 17)
+diff --git a/examples/streaming_only/main/Kconfig.projbuild b/examples/streaming_only/main/Kconfig.projbuild
+index a041094..a677a92 100644
+--- a/examples/streaming_only/main/Kconfig.projbuild
++++ b/examples/streaming_only/main/Kconfig.projbuild
+@@ -12,6 +12,17 @@ menu "Example Configuration"
+ 
+             This feature is only available for ESP32-P4 target.
+ 
++    config STREAMING_WIFI_CREDENTIALS_FROM_KCONFIG
++        bool "Connect Wi-Fi using Kconfig SSID/password on the P4"
++        default n
++        help
++            When disabled (default), the P4 does not apply SSID/password. It only starts
++            the ESP-Hosted Wi-Fi STA and waits for IP_EVENT_STA_GOT_IP — intended for
++            Matter split-mode where the C6 (matter_camera) owns Wi-Fi via commissioning.
++
++            Enable only for lab bring-up against a known AP. Prefer putting credentials in
++            the local (gitignored) sdkconfig, not in committed sdkconfig.defaults*.
++
+     menu "Co-processor (C6) recovery"
+ 
+         config STREAMING_HEARTBEAT_INTERVAL_SEC
+diff --git a/examples/streaming_only/main/streaming_only_main.c b/examples/streaming_only/main/streaming_only_main.c
+index 8a1cc5e..3caf9d6 100644
+--- a/examples/streaming_only/main/streaming_only_main.c
++++ b/examples/streaming_only/main/streaming_only_main.c
+@@ -32,6 +32,8 @@
+ #include "kvs_peer_connection.h"
+ #include "esp_hosted.h"
+ #include "power_save_handler.h"
++#include "sku5_io.h"
++#include "rtsp_av_task.h"
+ #ifdef CONFIG_SLAVE_FLASHER_ENABLE
+ #include "slave_flasher.h"
+ #endif
+@@ -158,7 +160,13 @@ static void on_data_channel_message(uint64_t custom_data, void *p_data_channel,
+ static void event_handler(void* arg, esp_event_base_t event_base,
+                           int32_t event_id, void* event_data)
+ {
+-    if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
++    if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
++        wifi_event_sta_disconnected_t *disc = (wifi_event_sta_disconnected_t *)event_data;
++        ESP_LOGW(TAG, "WiFi disconnected, reason=%u — retrying", (unsigned)disc->reason);
++#if CONFIG_STREAMING_WIFI_CREDENTIALS_FROM_KCONFIG
++        esp_wifi_connect();
++#endif
++    } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
+         ip_event_got_ip_t* event = (ip_event_got_ip_t*) event_data;
+         memset(wifi_ip, 0, sizeof(wifi_ip)/sizeof(wifi_ip[0]));
+         ESP_LOGI(TAG, "got ip:" IPSTR, IP2STR(&event->ip_info.ip));
+@@ -220,22 +228,61 @@ static void wifi_init_sta(void)
+     ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+ 
+     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, &event_handler, NULL));
++    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, &event_handler, NULL));
++
++#if CONFIG_STREAMING_WIFI_CREDENTIALS_FROM_KCONFIG
++    wifi_config_t wifi_config = { 0 };
++    strncpy((char *)wifi_config.sta.ssid, CONFIG_ESP_WIFI_SSID, sizeof(wifi_config.sta.ssid) - 1);
++    strncpy((char *)wifi_config.sta.password, CONFIG_ESP_WIFI_PASSWORD, sizeof(wifi_config.sta.password) - 1);
++    wifi_config.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
++    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
++    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &wifi_config));
++    ESP_LOGI(TAG, "Lab Wi-Fi: set_config ok (ssid_len=%u)", (unsigned)strlen(CONFIG_ESP_WIFI_SSID));
++#endif
+ 
+     ESP_ERROR_CHECK(esp_wifi_start());
+     vTaskDelay(pdMS_TO_TICKS(1000));
+-    esp_wifi_connect();
+-    // ESP_ERROR_CHECK(esp_hosted_wait_for_slave());
++
++#if CONFIG_STREAMING_WIFI_CREDENTIALS_FROM_KCONFIG
++    ESP_LOGI(TAG, "Connecting with Kconfig Wi-Fi credentials (lab bring-up)");
++    const TickType_t wifi_wait = pdMS_TO_TICKS(20000);
++#else
++    /* Matter split-mode: do NOT set_config with SSID/password (Hosted returns
++     * ESP_ERR_WIFI_SSID on a Matter C6). Still call esp_wifi_connect() so the
++     * Hosted STA joins using credentials Matter already stored on the C6 —
++     * without connect(), IP_EVENT_STA_GOT_IP never fires and Live View is
++     * noise (signaling works over SDIO; media needs a host IP). */
++    ESP_LOGI(TAG, "Matter Wi-Fi: connect via Hosted (no local SSID/password)");
++    const TickType_t wifi_wait = pdMS_TO_TICKS(120000);
++#endif
++    {
++        esp_err_t cerr = esp_wifi_connect();
++        if (cerr != ESP_OK) {
++            ESP_LOGW(TAG, "esp_wifi_connect: %s (Matter may still bring STA up)",
++                     esp_err_to_name(cerr));
++        }
++    }
+ 
+     EventBits_t bits = xEventGroupWaitBits(s_wifi_event_group,
+             GOT_IP_BIT,
+             pdFALSE,
+             pdFALSE,
+-            pdMS_TO_TICKS(20000));
++            wifi_wait);
+ 
+     if (bits & GOT_IP_BIT) {
+         ESP_LOGI(TAG, "Connected to WiFi");
+     } else {
+-        ESP_LOGE(TAG, "Failed to connect to WiFi");
++        /* Last chance: poll netif in case GOT_IP was posted before registration
++         * or during a Hosted race after C6 slave reset-on-host-boot. */
++        esp_netif_ip_info_t ip_info = {0};
++        if (sta_netif && esp_netif_get_ip_info(sta_netif, &ip_info) == ESP_OK &&
++            ip_info.ip.addr != 0) {
++            ESP_LOGI(TAG, "Connected to WiFi (netif poll):" IPSTR, IP2STR(&ip_info.ip));
++            memcpy(wifi_ip, &ip_info.ip, 4);
++            xEventGroupSetBits(s_wifi_event_group, GOT_IP_BIT);
++        } else {
++            ESP_LOGE(TAG, "Failed to connect to WiFi — WebRTC media will be unusable");
++        }
+     }
+ }
+ 
+@@ -257,9 +304,15 @@ static esp_err_t on_hosted_restore(void)
+         return err;
+     }
+     vTaskDelay(pdMS_TO_TICKS(1000));
++#if CONFIG_STREAMING_WIFI_CREDENTIALS_FROM_KCONFIG
++    const TickType_t wifi_wait = pdMS_TO_TICKS(20000);
++#else
++    ESP_LOGI(TAG, "Hosted restore: Matter Wi-Fi connect via Hosted");
++    const TickType_t wifi_wait = pdMS_TO_TICKS(120000);
++#endif
+     esp_wifi_connect();
+     EventBits_t bits = xEventGroupWaitBits(s_wifi_event_group, GOT_IP_BIT, pdFALSE, pdFALSE,
+-                                           pdMS_TO_TICKS(20000));
++                                           wifi_wait);
+     if (!(bits & GOT_IP_BIT)) {
+         /* No IP means the C6 is still not usable. Report it so hosted_recovery
+          * retries instead of declaring the link restored. */
+@@ -292,10 +345,9 @@ static esp_err_t handle_get_resolution(uint32_t cmd_id,
+         return ESP_ERR_NO_MEM;
+     }
+ 
+-    /* Default resolution matching media_stream defaults.
+-     * Replace with actual camera resolution query when available. */
+-    res->width  = 1280;
+-    res->height = 720;
++    /* Match Waveshare OV5647 RAW8 800x800 bring-up default. */
++    res->width  = 800;
++    res->height = 800;
+ 
+     ESP_LOGI("bridge_cmd", "GET_RESOLUTION -> %"PRIu32"x%"PRIu32, res->width, res->height);
+ 
+@@ -482,10 +534,14 @@ void app_main(void)
+ 
+     if (audio_capture == NULL) {
+         ESP_LOGW(TAG, "Audio capture not available - continuing without audio capture");
++    } else {
++        ESP_LOGI(TAG, "Audio capture IF ready (media_stream_get_audio_capture_if)");
+     }
+ 
+     if (audio_player == NULL) {
+         ESP_LOGW(TAG, "Audio player not available - continuing without audio player");
++    } else {
++        ESP_LOGI(TAG, "Audio player IF ready (media_stream_get_audio_player_if)");
+     }
+ 
+     // Initialize data channel context
+@@ -559,10 +615,19 @@ void app_main(void)
+     if (bridge_cmd_init() == ESP_OK) {
+         bridge_cmd_register_handler(BRIDGE_CMD_GET_RESOLUTION, handle_get_resolution);
+         bridge_cmd_register_handler(BRIDGE_CMD_GET_SNAPSHOT, handle_get_snapshot);
++        /* SKU5: P4 GPIO → C6 Matter (doorbell/PIR/tamper); siren CMD from C6. */
++        if (sku5_io_init() != ESP_OK) {
++            ESP_LOGE(TAG, "sku5_io_init failed");
++        }
+     } else {
+         ESP_LOGE(TAG, "Failed to initialize bridge command subsystem");
+     }
+ 
++    /* Lab A/V. Matter Live View / WebRTC stays in the image but is deferred. */
++    if (rtsp_av_task_start() != ESP_OK) {
++        ESP_LOGE(TAG, "rtsp_av_task_start failed");
++    }
++
+     ESP_LOGI(TAG, "Streaming example initialized, waiting for signaling messages");
+ 
+     // Run WebRTC application

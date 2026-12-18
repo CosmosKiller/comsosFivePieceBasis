@@ -1,0 +1,2 @@
+## CosmOS SKU5 — Hosted SDIO slave OTA (partition method)
+description: Push staged network_adapter.bin to C6 over ESP-Hosted SDIO

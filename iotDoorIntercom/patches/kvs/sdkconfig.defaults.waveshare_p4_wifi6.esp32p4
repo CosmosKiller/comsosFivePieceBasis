@@ -1,0 +1,54 @@
+#
+# Waveshare ESP32-P4-WIFI6 deltas on Function EV v1.6 streaming_only defaults.
+# USB-C is CH343 UART0. Flash 32 MB. Silicon samples report rev v1.x (pre-v3).
+# Wi-Fi SSID/password: leave STREAMING_WIFI_CREDENTIALS_FROM_KCONFIG off so
+# Matter on the C6 owns credentials (do not put secrets in this file).
+# Camera on this kit: Waveshare RPi Camera (B) Rev 2.0 = OV5647 (5 MP), not
+# official Pi Camera Module v2 (IMX219) and not Function EV's SC2336.
+#
+# Audio (2-way): onboard ES8311 + NS4150B matches espressif/esp32_p4_function_ev_board
+# BSP pinout — keep CONFIG_BSP_SELECT_ESP32_P4_FUNCTION_EV_BOARD from the v1.6
+# layer. media_stream then gets non-NULL audio_capture + audio_player via
+# bsp_audio_codec_{microphone,speaker}_init().
+#   I2C: SDA=GPIO7 SCL=GPIO8  ES8311 @ 0x18
+#   I2S: MCLK=13 SCLK=12 LRCK=10 DOUT=9 DIN=11  PA_EN=GPIO53 (active high)
+# Do not reclaim GPIO7–13 / 53 for carrier I/O. GPIO27 doorbell is safe while
+# MEDIA_STREAM_ENABLE_VIDEO_PLAYER is off (1024x600 LCD_RST would otherwise
+# claim GPIO27).
+#
+
+# CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG is not set
+# CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG_ENABLED is not set
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_UART_NUM=0
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y
+CONFIG_ESP32P4_REV_MIN_0=y
+
+# CONFIG_ESPTOOLPY_FLASHSIZE_8MB is not set
+CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y
+CONFIG_ESPTOOLPY_FLASHSIZE="32MB"
+
+# CONFIG_STREAMING_WIFI_CREDENTIALS_FROM_KCONFIG is not set
+
+# Function EV BSP (ES8311 audio + same I2S/I2C as Waveshare). Explicit in case
+# this overlay is applied without the v1.6 layer.
+CONFIG_BSP_SELECT_ESP32_P4_FUNCTION_EV_BOARD=y
+# CONFIG_BSP_SELECT_ESP32_P4_EYE is not set
+
+# No MIPI-DSI panel on this kit path — keep display/player off so GPIO27 stays
+# free for CosmOS doorbell and so bsp_display_start is never called.
+# CONFIG_MEDIA_STREAM_ENABLE_VIDEO_PLAYER is not set
+
+# I2C: shared bus (camera SCCB + ES8311). 100 kHz matches Function EV v1.6
+# bring-up (weak pull-ups / probe reliability).
+# CONFIG_BSP_I2C_FAST_MODE is not set
+
+# OV5647 bring-up: RAW8 800x800 (Espressif-tested). Disable 1080p — VIDIOC_S_FMT
+# otherwise locks 1920x1080 first, ISP fifo overflows, Live View is noise.
+# CONFIG_CAMERA_OV5647_MIPI_RAW10_1920X1080_30FPS is not set
+# CONFIG_CAMERA_OV5647_MIPI_DEFAULT_FMT_RAW10_1920X1080_30FPS is not set
+# CONFIG_CAMERA_OV5647_MIPI_DEFAULT_FMT_RAW10_1280X960_BINNING_45FPS is not set
+CONFIG_CAMERA_OV5647_MIPI_RAW8_800X800_50FPS=y
+CONFIG_CAMERA_OV5647_MIPI_DEFAULT_FMT_RAW8_800X800_50FPS=y

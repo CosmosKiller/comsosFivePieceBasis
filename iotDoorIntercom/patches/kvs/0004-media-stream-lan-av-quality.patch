@@ -1,0 +1,37 @@
+--- a/components/media_stream/src/esp32p4_frame_grabber.c
++++ b/components/media_stream/src/esp32p4_frame_grabber.c
+@@ -583,7 +583,9 @@
+      * reproduces the 1M/1.5M (2.4G) and 2M/3M (5G) tiers from one base + a
+      * ratio, and degrades sanely for smaller resolutions. The controller sheds
+      * down to a flat ~256 Kbps survival floor; QP bounds cap per-frame quality. */
+-    #define LINK_BASE_BITRATE_BPS   (1024 * 1024)   /* 2.4 GHz budget */
++    /* CosmOS lab RTSP is LAN/go2rtc (same subnet), not contended TURN.
++     * 2 Mbps base -> ~2.2 Mbps at 800p; rate-ctrl still sheds if needed. */
++    #define LINK_BASE_BITRATE_BPS   (2 * 1024 * 1024)
+     #define REF_HEIGHT              720
+     cfg.enc_cfg.rc.bitrate = (uint32_t)(((uint64_t)LINK_BASE_BITRATE_BPS *
+                                          cfg.enc_cfg.res.height) / REF_HEIGHT);
+@@ -594,10 +596,10 @@
+      * motion blur for stable fps; static scenes are unaffected (qp_min
+      * unchanged, so quality stays high when there's bitrate headroom). */
+     if (cfg.enc_cfg.res.height <= 720) {
+-        cfg.enc_cfg.rc.qp_min = 32;
++        cfg.enc_cfg.rc.qp_min = 28; /* CosmOS: sharper stills on LAN */
+         cfg.enc_cfg.rc.qp_max = 51;
+     } else {
+-        cfg.enc_cfg.rc.qp_min = 35;
++        cfg.enc_cfg.rc.qp_min = 32;
+         cfg.enc_cfg.rc.qp_max = 51;
+     }
+     /* GOP trades steady-state bitrate against packet-loss recovery latency:
+--- a/components/media_stream/src/video_rate_ctrl.c
++++ b/components/media_stream/src/video_rate_ctrl.c
+@@ -40,7 +40,7 @@
+ /* Start mid-ladder, not at the top: slamming full bitrate into a link that
+  * hasn't settled (ICE/TURN still negotiating) is what triggers the initial
+  * congestion collapse. Begin gentle, recover upward only if the link earns it. */
+-#define START_LEVEL          3
++#define START_LEVEL          1 /* CosmOS LAN RTSP */
+ 
+ /* fps adaptation floor. 12 (not 15): on the contended 2.4 GHz uplink a single
+  * frame can take ~70 ms to send, and a 15-fps budget (67 ms) stays under water,

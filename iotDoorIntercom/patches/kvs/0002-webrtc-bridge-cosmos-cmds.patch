@@ -1,0 +1,68 @@
+diff --git a/components/webrtc_bridge/include/bridge_cmd_defs.h b/components/webrtc_bridge/include/bridge_cmd_defs.h
+index 0893218..9baca87 100644
+--- a/components/webrtc_bridge/include/bridge_cmd_defs.h
++++ b/components/webrtc_bridge/include/bridge_cmd_defs.h
+@@ -31,10 +31,49 @@ extern "C" {
+ #define BRIDGE_CMD_GET_ICE_SERVER   0x0004  /**< Request ICE server by index (C6 responds) */
+ #define BRIDGE_CMD_GET_TIME         0x0005  /**< Request current time from C6 (C6 responds) */
+ 
++/* Cosmos SKU5 security I/O (P4 GPIO → C6 Matter; siren drive C6 → P4) */
++#define BRIDGE_EVT_SECURITY_IO      0x0100  /**< P4 → C6: doorbell / PIR / tamper snapshot */
++#define BRIDGE_CMD_SET_SIREN        0x0103  /**< C6 → P4: drive siren GPIO46 */
++#define BRIDGE_CMD_SET_AUDIO        0x0104  /**< C6 → P4: Matter mic/speaker volume + mute → ES8311 */
++
+ /* -------------------------------------------------------------------------- */
+ /*  Payload structures                                                        */
+ /* -------------------------------------------------------------------------- */
+ 
++/**
++ * @brief P4 → C6 security I/O event (BRIDGE_EVT_SECURITY_IO)
++ *
++ * flags bits: 0=doorbell changed, 1=pir changed, 2=tamper changed
++ */
++typedef struct __attribute__((packed)) {
++    uint8_t doorbell; /**< 0 idle, 1 pressed */
++    uint8_t pir;      /**< 0 clear, 1 occupied */
++    uint8_t tamper;   /**< 0 seated, 1 open */
++    uint8_t flags;
++} bridge_evt_security_io_t;
++
++#define BRIDGE_EVT_SEC_FLAG_DOORBELL (1u << 0)
++#define BRIDGE_EVT_SEC_FLAG_PIR      (1u << 1)
++#define BRIDGE_EVT_SEC_FLAG_TAMPER   (1u << 2)
++
++/** C6 → P4 siren drive (BRIDGE_CMD_SET_SIREN) */
++typedef struct __attribute__((packed)) {
++    uint8_t on; /**< 0 off / clear latch, 1 start latched alarm */
++} bridge_cmd_set_siren_t;
++
++/**
++ * @brief C6 → P4 Matter audio levels (BRIDGE_CMD_SET_AUDIO)
++ *
++ * Volume fields use Camera AVSM range 1–254. P4 maps to ES8311
++ * `esp_codec_dev_set_in_gain` / `esp_codec_dev_set_out_vol` (+ mute).
++ */
++typedef struct __attribute__((packed)) {
++    uint8_t mic_vol;  /**< MicrophoneVolumeLevel 1–254 */
++    uint8_t spk_vol;  /**< SpeakerVolumeLevel 1–254 */
++    uint8_t mic_mute; /**< 0 unmuted, 1 muted */
++    uint8_t spk_mute; /**< 0 unmuted, 1 muted */
++} bridge_cmd_set_audio_t;
++
+ /**
+  * @brief Response payload for BRIDGE_CMD_GET_RESOLUTION
+  *
+diff --git a/components/webrtc_bridge/include/hosted_chunked_transport.h b/components/webrtc_bridge/include/hosted_chunked_transport.h
+index 4304158..a294b2c 100644
+--- a/components/webrtc_bridge/include/hosted_chunked_transport.h
++++ b/components/webrtc_bridge/include/hosted_chunked_transport.h
+@@ -35,7 +35,8 @@ extern "C" {
+ /*  Chunk size (esp_hosted max payload 8166 - header 16 - margin 50)           */
+ /* -------------------------------------------------------------------------- */
+ 
+-#define HOSTED_CHUNK_MAX_DATA  (8166 - 16 - 50)  /* 8100 */
++/* Keep chunks modest so C6 (no PSRAM) can host the pack buffer under Matter load. */
++#define HOSTED_CHUNK_MAX_DATA  2048
+ 
+ /* -------------------------------------------------------------------------- */
+ /*  Wire format                                                               */

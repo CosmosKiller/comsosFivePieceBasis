@@ -1,15 +1,19 @@
 /**
  * @file evt_service_task.c
- * @brief P4 event aggregator — GPIO → BRIDGE_EVT_SECURITY_IO (no Matter on P4).
+ * @brief P4 event aggregator — GPIO → Matter publisher (or legacy Hosted bridge).
  */
 
 #include <string.h>
 
-#include <bridge_cmd_defs.h>
 #include <esp_log.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
-#include <webrtc_bridge.h>
+#include <sdkconfig.h>
+
+#if CONFIG_COSMOS_HOSTED_BRIDGE_ENABLED
+#include <bridge_cmd_defs.h>
+#include <cosmos_hosted_bridge.h>
+#endif
 
 #include <evt_service_task.h>
 #include <panic_alarm_task.h>
@@ -19,13 +23,24 @@
 static const char *TAG = "evt_service";
 
 static DRAM_ATTR QueueHandle_t s_evt_queue = NULL;
+static evt_security_io_publisher_t s_security_publisher = NULL;
 
 static bool s_doorbell = false;
 static bool s_pir = false;
 static bool s_tamper = false;
 
+void evt_service_set_security_publisher(evt_security_io_publisher_t cb)
+{
+    s_security_publisher = cb;
+}
+
 static void publish_security_io(uint8_t flags)
 {
+    if (s_security_publisher != NULL) {
+        s_security_publisher(s_doorbell ? 1u : 0u, s_pir ? 1u : 0u, s_tamper ? 1u : 0u, flags);
+        return;
+    }
+#if CONFIG_COSMOS_HOSTED_BRIDGE_ENABLED
     bridge_evt_security_io_t evt = {
         .doorbell = s_doorbell ? 1u : 0u,
         .pir = s_pir ? 1u : 0u,
@@ -36,6 +51,9 @@ static void publish_security_io(uint8_t flags)
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "BRIDGE_EVT_SECURITY_IO failed: %s", esp_err_to_name(err));
     }
+#else
+    (void)flags;
+#endif
 }
 
 static void evt_service_task_handler(void *pArg)
@@ -53,7 +71,7 @@ static void evt_service_task_handler(void *pArg)
                     ESP_LOGI(TAG, "Motion detected");
                     gpio_set_level(LED_PIN, 1);
                     s_pir = true;
-                    publish_security_io(BRIDGE_EVT_SEC_FLAG_PIR);
+                    publish_security_io(EVT_SEC_FLAG_PIR);
                 } else if (evt.type == EVT_TYPE_SUSTAINED) {
                     ESP_LOGI(TAG, "Motion sustained");
                     gpio_set_level(LED_PIN, 1);
@@ -61,7 +79,7 @@ static void evt_service_task_handler(void *pArg)
                     ESP_LOGI(TAG, "Motion ended");
                     gpio_set_level(LED_PIN, 0);
                     s_pir = false;
-                    publish_security_io(BRIDGE_EVT_SEC_FLAG_PIR);
+                    publish_security_io(EVT_SEC_FLAG_PIR);
                 }
                 break;
 
@@ -70,12 +88,12 @@ static void evt_service_task_handler(void *pArg)
                     ESP_LOGI(TAG, "Doorbell pressed");
                     gpio_set_level(LED_PIN, 1);
                     s_doorbell = true;
-                    publish_security_io(BRIDGE_EVT_SEC_FLAG_DOORBELL);
+                    publish_security_io(EVT_SEC_FLAG_DOORBELL);
                 } else if (evt.type == EVT_TYPE_CLEARED) {
                     ESP_LOGI(TAG, "Doorbell released");
                     gpio_set_level(LED_PIN, 0);
                     s_doorbell = false;
-                    publish_security_io(BRIDGE_EVT_SEC_FLAG_DOORBELL);
+                    publish_security_io(EVT_SEC_FLAG_DOORBELL);
                 }
                 break;
 
@@ -85,12 +103,12 @@ static void evt_service_task_handler(void *pArg)
                     gpio_set_level(LED_PIN, 1);
                     panic_alarm_task_init();
                     s_tamper = true;
-                    publish_security_io(BRIDGE_EVT_SEC_FLAG_TAMPER);
+                    publish_security_io(EVT_SEC_FLAG_TAMPER);
                 } else if (evt.type == EVT_TYPE_CLEARED) {
                     /* Remount — do not silence siren (HA / C6 OnOff clears). */
                     ESP_LOGW(TAG, "Tamper cleared — unit seated (siren stays latched until C6 clears)");
                     s_tamper = false;
-                    publish_security_io(BRIDGE_EVT_SEC_FLAG_TAMPER);
+                    publish_security_io(EVT_SEC_FLAG_TAMPER);
                 }
                 break;
 
@@ -145,7 +163,7 @@ esp_err_t evt_service_init(void)
         return ESP_ERR_NO_MEM;
     }
 
-    ESP_LOGI(TAG, "Event service initialized (bridge EVT to C6)");
+    ESP_LOGI(TAG, "Event service initialized");
     return ESP_OK;
 }
 

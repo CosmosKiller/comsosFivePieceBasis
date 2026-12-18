@@ -1,6 +1,6 @@
 /*
- * Cosmos SKU5 — C6 Matter security endpoints + Hosted EVT handler.
- * One Matter node (C6): camera (elsewhere) + doorbell / PIR / tamper / siren.
+ * Cosmos SKU5 — Matter security endpoints (doorbell / PIR / tamper / siren).
+ * ADR-017: P4 local GPIO publisher. Legacy c6_app: Hosted BRIDGE_EVT_SECURITY_IO.
  */
 
 #include "security_endpoints.h"
@@ -10,7 +10,6 @@
 #include <app-common/zap-generated/attributes/Accessors.h>
 #include <app/clusters/boolean-state-server/CodegenIntegration.h>
 #include <app/clusters/switch-server/CodegenIntegration.h>
-#include <bridge_cmd_defs.h>
 #include <clusters/occupancy_sensing/integration.h>
 #include <esp_log.h>
 #include <esp_matter.h>
@@ -18,7 +17,17 @@
 #include <esp_matter_providers.h>
 #include <lib/support/CodeUtils.h>
 #include <platform/ESP32/StaticESP32DeviceInfoProvider.h>
-#include <webrtc_bridge.h>
+#include <sdkconfig.h>
+
+#if CONFIG_COSMOS_HOSTED_BRIDGE_ENABLED
+#include <bridge_cmd_defs.h>
+#include <cosmos_hosted_bridge.h>
+#endif
+
+#if CONFIG_IDF_TARGET_ESP32P4
+#include <evt_service_task.h>
+#include <panic_alarm_task.h>
+#endif
 
 static const char *TAG = "security_ep";
 
@@ -172,6 +181,25 @@ static void tamper_apply(uint16_t endpoint_id, bool tampered)
     });
 }
 
+static void apply_security_io(uint8_t doorbell, uint8_t pir, uint8_t tamper, uint8_t flags)
+{
+    if (!s_matter_started) {
+        return;
+    }
+    ESP_LOGI(TAG, "SEC_IO doorbell=%u pir=%u tamper=%u flags=0x%02x", doorbell, pir, tamper, flags);
+    /* Flag bits match bridge_cmd_defs.h (1=doorbell, 2=pir, 4=tamper). */
+    if (flags & 0x01u) {
+        doorbell_apply(s_doorbell_ep, doorbell != 0);
+    }
+    if (flags & 0x02u) {
+        occupancy_apply(s_occupancy_ep, pir != 0);
+    }
+    if (flags & 0x04u) {
+        tamper_apply(s_tamper_ep, tamper != 0);
+    }
+}
+
+#if CONFIG_COSMOS_HOSTED_BRIDGE_ENABLED
 static void security_io_evt_cb(uint32_t cmd_id, esp_err_t status, uint8_t *data, size_t len)
 {
     (void)cmd_id;
@@ -179,28 +207,12 @@ static void security_io_evt_cb(uint32_t cmd_id, esp_err_t status, uint8_t *data,
         free(data);
         return;
     }
-    if (!s_matter_started) {
-        free(data);
-        return;
-    }
-
     bridge_evt_security_io_t evt;
     memcpy(&evt, data, sizeof(evt));
     free(data);
-
-    ESP_LOGI(TAG, "SEC_IO doorbell=%u pir=%u tamper=%u flags=0x%02x", evt.doorbell, evt.pir, evt.tamper,
-             evt.flags);
-
-    if (evt.flags & BRIDGE_EVT_SEC_FLAG_DOORBELL) {
-        doorbell_apply(s_doorbell_ep, evt.doorbell != 0);
-    }
-    if (evt.flags & BRIDGE_EVT_SEC_FLAG_PIR) {
-        occupancy_apply(s_occupancy_ep, evt.pir != 0);
-    }
-    if (evt.flags & BRIDGE_EVT_SEC_FLAG_TAMPER) {
-        tamper_apply(s_tamper_ep, evt.tamper != 0);
-    }
+    apply_security_io(evt.doorbell, evt.pir, evt.tamper, evt.flags);
 }
+#endif
 
 esp_err_t security_endpoints_create(node_t *node)
 {
@@ -265,9 +277,24 @@ esp_err_t security_endpoints_create(node_t *node)
     return ESP_OK;
 }
 
+esp_err_t security_endpoints_register_local(void)
+{
+#if CONFIG_IDF_TARGET_ESP32P4
+    evt_service_set_security_publisher(apply_security_io);
+    ESP_LOGI(TAG, "SEC_IO publisher → local Matter (ADR-017)");
+    return ESP_OK;
+#else
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
 esp_err_t security_endpoints_register_bridge(void)
 {
+#if CONFIG_COSMOS_HOSTED_BRIDGE_ENABLED
     return bridge_cmd_register_event_handler(BRIDGE_EVT_SECURITY_IO, security_io_evt_cb);
+#else
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
 }
 
 void security_endpoints_mark_matter_started(void)
@@ -277,8 +304,26 @@ void security_endpoints_mark_matter_started(void)
 
 esp_err_t security_endpoints_drive_siren(bool on)
 {
+#if CONFIG_IDF_TARGET_ESP32P4
+    if (on) {
+        panic_alarm_task_init();
+    } else {
+        panic_alarm_task_deinit();
+    }
+    evt_service_event_t evt = {
+        .source = EVT_SOURCE_ALARM,
+        .type = on ? EVT_TYPE_TRIGGERED : EVT_TYPE_CLEARED,
+        .timestamp = 0,
+        .value = on ? 1 : 0,
+    };
+    return evt_service_post(&evt);
+#elif CONFIG_COSMOS_HOSTED_BRIDGE_ENABLED
     bridge_cmd_set_siren_t req = {.on = static_cast<uint8_t>(on ? 1 : 0)};
     return bridge_cmd_send(BRIDGE_CMD_SET_SIREN, (const uint8_t *)&req, sizeof(req));
+#else
+    (void)on;
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
 }
 
 uint16_t security_endpoints_siren_id(void)

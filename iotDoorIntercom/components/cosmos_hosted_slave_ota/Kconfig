@@ -1,0 +1,17 @@
+menu "CosmOS Hosted slave OTA (SKU5)"
+
+    config COSMOS_HOSTED_SLAVE_OTA
+        bool "Update C6 over Hosted SDIO from slave_fw partition"
+        default y
+        help
+            When the on-board C6 already runs Espressif Hosted network_adapter,
+            the P4 can push a newer adapter image stored in the host slave_fw
+            partition over the existing SDIO link. No Prog-C6 cable required.
+            First-time / recovery C6 flash still needs Prog-C6.
+
+    config COSMOS_HOSTED_SLAVE_OTA_PARTITION
+        string "Host partition label holding C6 network_adapter.bin"
+        default "slave_fw"
+        depends on COSMOS_HOSTED_SLAVE_OTA
+
+endmenu

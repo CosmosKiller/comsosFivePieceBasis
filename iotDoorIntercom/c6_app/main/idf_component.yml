@@ -1,0 +1,9 @@
+dependencies:
+  cosmos_hosted_bridge:
+    path: ../../components/cosmos_hosted_bridge
+  cosmos_matter_common:
+    path: ../../../components/cosmos_matter_common
+  espressif/esp_hosted:
+    version: "*"
+  espressif/button:
+    version: "*"

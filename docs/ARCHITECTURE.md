@@ -29,14 +29,14 @@ A **six-SKU** Matter / Home Assistant device family: door contact + alarm, dual-
 - [ ] SKU 3 on Waveshare C5 touch LCD + Flux expansion carrier (SHTC3 + SGP41)
 - [ ] SKU 5 on Waveshare ESP32-P4-WIFI6 + Matter 1.5 camera + Flux outdoor carrier
 - [x] SKU 6 = `iotSecurityCamera` on XIAO ESP32-S3 Sense (HTTPS MJPEG migrated from former SKU 5 interim)
-- [ ] HA packages where needed (SKU 6 MJPEG wrapper; SKU 5 uses Matter Live View — **no HA package for now**)
+- [ ] HA packages where needed (SKU 6 MJPEG wrapper; SKU 5 uses RTSP/go2rtc + Matter I/O — **no HA package for now**)
 
 ### Explicit non-goals
 
 - Do not change SKU **1 / 2 / 4** platform or carriers in this upgrade.
 - Do not keep BME680 or XIAO ESP32-C5 as the long-term SKU 3 target.
 - Do not treat S3 Sense MJPEG as the SKU 5 intercom product camera — that path is SKU 6.
-- Do not ship an HA package for SKU 5 until Matter Live View / intercom UX needs helpers.
+- Do not ship an HA package for SKU 5 until RTSP/go2rtc UX needs helpers.
 - Do not invent production GPIO for free header pins until carrier pin map is locked with firmware.
 
 ---
@@ -66,9 +66,9 @@ A **six-SKU** Matter / Home Assistant device family: door contact + alarm, dual-
 | SKU 3 sensors | Onboard **SHTC3** (T/H); carrier **Sensirion SGP41** (VOC + NOx) | Pressure **deferred** |
 | SKU 3 Flux role | **Expansion carrier only** | Gas (**SGP41**), mounts, extra I/O — not a second MCU; pressure deferred |
 | SKU 5 main board | [Waveshare ESP32-P4-WIFI6](https://docs.waveshare.com/ESP32-P4-WIFI6) (P4 + ESP32-C6-MINI-1) | Espressif Matter camera class; kit on hand |
-| SKU 5 MCU split | **P4** = media / H.264 / camera; **C6** = Wi-Fi 6 + Matter signaling | Matches esp-matter camera example |
-| SKU 5 camera goal | **Matter 1.5 camera** — **video + 2-way audio bring-up** | Intercom Live View via Matter; not MJPEG |
-| SKU 5 Matter entities | **Doorbell + PIR + tamper + siren** (carrier) + Matter camera | Native Matter; **no HA package for now** |
+| SKU 5 MCU split | **P4** = Matter + RTSP A/V + GPIO; **C6** = Wi-Fi/BLE Hosted adapter only | ADR-017 (esp-matter camera *standalone* layout) |
+| SKU 5 camera goal | **CosmOS RTSP** H.264+Opus on P4 (RAW8 800×800) | Viewer via go2rtc/ffplay; not Matter Live View |
+| SKU 5 Matter entities | **Doorbell + PIR + tamper + siren** (carrier) only | Native Matter on P4; **no camera cluster**; **no HA package for now** |
 | SKU 5 Flux role | **Outdoor expansion carrier** | Doorbell, PIR, tamper, siren, battery/power as needed |
 | SKU 6 main board | **Seeed XIAO ESP32-S3 Sense** (OV3660 DVP) | HTTPS MJPEG; HA `camera.*` via MJPEG IP Camera |
 | SKU 6 product role | **MJPEG security camera** | Video + still JPEG + siren OnOff; **no doorbell / PIR / tamper** |
@@ -101,7 +101,7 @@ Once carrier GPIOs are locked, keep [HARDWARE.md](HARDWARE.md) as GPIO source of
 |----------------|-----------|-----------|-------|
 | Home Assistant | Matter / Wi-Fi | ↔ | Commission + entities |
 | User (SKU 3) | Touch LCD + optional carrier sensors | → | Local UI + env data |
-| User (SKU 5) | Doorbell / PIR / tamper / siren + Matter Live View (A/V) | → | 2-way audio bring-up; no HA package |
+| User (SKU 5) | Doorbell / PIR / tamper / siren + RTSP A/V | → | go2rtc/ffplay; no HA package |
 | User (SKU 6) | HTTPS MJPEG + still JPEG + siren | → | HA package wraps stream; still URL `/capture`; siren OnOff |
 | Waveshare main PCB | USB-C, battery, radios, onboard sensors | — | Product compute (3 / 5) |
 | Flux carrier | Headers / sensors / outdoor I/O | — | Expansion only |
@@ -123,8 +123,8 @@ Once carrier GPIOs are locked, keep [HARDWARE.md](HARDWARE.md) as GPIO source of
 ```text
 [ doorbell/PIR/tamper/siren/BAT ] --> [ Waveshare ESP32-P4-WIFI6 ]
            Flux carrier                      │
-                              P4: MIPI-CSI cam, H.264, audio
-                              C6: Wi-Fi 6 + Matter 1.5 camera signaling
+                              P4: Matter + MIPI-CSI RTSP A/V + GPIO
+                              C6: Wi-Fi/BLE Hosted adapter only
 ```
 
 **SKU 6**
@@ -146,9 +146,10 @@ Once carrier GPIOs are locked, keep [HARDWARE.md](HARDWARE.md) as GPIO source of
 | Display / touch (SKU 3) | Waveshare onboard | LVGL / Matter UI later | CH32 EXIO for RST/BL |
 | T/H | SHTC3 onboard | Replace `bme680_task` | I2C 0x70 |
 | Gas | **SGP41** on carrier | New task (VOC + NOx indices) | Shared I2C bus careful |
-| Camera / encode (SKU 5) | P4 + MIPI-CSI | media_adapter path | Matter 1.5 |
-| Matter / Wi-Fi (SKU 5) | C6 on WIFI6 board | matter_camera path | Dual image flash |
-| Security I/O (SKU 5) | Carrier → P4 GPIO27/32/33/46/21/22 | `iotDoorIntercom/` tasks | Locked map in HARDWARE.md |
+| Camera / encode (SKU 5) | P4 + MIPI-CSI | `iotDoorIntercom/p4_app` RTSP | No KVS |
+| Matter + Wi-Fi host (SKU 5) | P4 + Hosted | `iotDoorIntercom/p4_app` | Matter owns STA |
+| Wi-Fi/BLE adapter (SKU 5) | C6 on WIFI6 board | `$KVS_SDK_PATH/examples/network_adapter` | No app logic on C6 |
+| Security I/O (SKU 5) | Carrier → P4 GPIO27/32/33/46/21/22/28 | `iotDoorIntercom/` tasks | Locked map in HARDWARE.md |
 | MJPEG camera (SKU 6) | S3 Sense OV3660 | `cam_task` + `http_stream_task` | HA MJPEG IP Camera + OnOff gate |
 | Snapshot (SKU 6) | S3 Sense OV3660 | `GET /capture` on the HTTPS server | Same stream gate as `/stream`; HA still-image URL |
 | Siren (SKU 6) | GPIO1 (XIAO D0) | `panic_alarm_task` | Matter OnOff; same blink as SKU 5; no tamper auto-start |
@@ -161,11 +162,13 @@ Once carrier GPIOs are locked, keep [HARDWARE.md](HARDWARE.md) as GPIO source of
 | ID | Decision | Status | Consequences |
 |----|----------|--------|--------------|
 | ADR-010 | SKU 3/5 use Waveshare **main boards**; Flux builds **carriers** | accepted | Smaller ECAD scope; depend on Waveshare pinouts/docs |
-| ADR-011 | SKU 5 targets **Matter 1.5 camera** (P4+C6), not MJPEG-only | accepted | Dual firmware; intercom Live View via Matter |
+| ADR-011 | SKU 5 targets **Matter 1.5 camera** (P4+C6), not MJPEG-only | superseded | See ADR-016 (CosmOS RTSP; Matter I/O only) |
 | ADR-012 | SKU 3 env sensing = **SHTC3 + SGP41**; BME680 retired; **pressure deferred** | accepted | VOC + NOx on carrier; no Matter pressure until later |
 | ADR-013 | SKU 3 power = Waveshare **ETA6098** + MX1.25 1S | accepted | Carrier need not duplicate charger unless extra loads require it |
 | ADR-014 | SKU 6 = MJPEG security cam + HA stream wrapper; no doorbell/PIR/tamper; siren/presence later | accepted | Six-SKU; HA `camera.*` only path without Matter camera entity |
-| ADR-015 | SKU 5 = Matter camera (video + 2-way audio bring-up) + doorbell/PIR/tamper/siren; **no HA package** | accepted | Controllers use Matter Live View + native entities; ES8311 path via Function EV BSP |
+| ADR-015 | SKU 5 = Matter camera (video + 2-way audio bring-up) + doorbell/PIR/tamper/siren; **no HA package** | superseded | Replaced by ADR-016 (no KVS / no Matter camera for this kit phase) |
+| ADR-016 | SKU 5 A/V = **CosmOS RTSP on P4** (no Amazon KVS); Matter on C6 = **security I/O only** (no camera endpoint) | superseded | Replaced by ADR-017 |
+| ADR-017 | SKU 5 = **P4 monolith** (Matter security + RTSP A/V + GPIO); **C6 = Hosted Wi-Fi/BLE adapter only** (`network_adapter`) | accepted | Matches esp-matter camera *standalone*; delete Hosted app bridge; units need re-commission; C6 updates via Hosted SDIO OTA from P4 `slave_fw` when slave already Hosted; Prog-C6 only for first-time/recovery |
 | ADR-001… | Prior XIAO-centric SKU 3/5 decisions | superseded | See HARDWARE history / git |
 
 ---
@@ -194,17 +197,16 @@ Once carrier GPIOs are locked, keep [HARDWARE.md](HARDWARE.md) as GPIO source of
 ### Phase 1 — Devkit bring-up
 
 - [ ] SKU 3: ESP-IDF on C5-Touch-LCD-2.8 — SHTC3, display, ETA6098 battery sense
-- [x] SKU 5: ESP32-P4-WIFI6 kit — Matter camera **split mode** (C6 `matter_camera` + P4 `streaming_only` / KVS) — CosmOS glue in `iotDoorIntercom/{c6,p4}`; see [BUILD.md](BUILD.md#sku-5--waveshare-esp32-p4-wifi6-matter-15-camera)
-  - [x] Clone `esp-port-for-amazon-kvs-sdk` → `KVS_SDK_PATH`
-  - [x] Build/flash C6 signaling; build/flash P4 media (video Live View verified)
-  - [ ] WebRTC **2-way audio** verified in Live View (ES8311; plug speaker; talk back)
+- [x] SKU 5: ESP32-P4-WIFI6 kit — **P4 monolith + C6 network_adapter** (ADR-017); see [BUILD.md](BUILD.md#sku-5--waveshare-esp32-p4-wifi6-matter-15-camera)
+  - [ ] Build/flash `p4_app` (Matter + RTSP) + `network_adapter` on C6
+  - [ ] Field verify Matter commission + RTSP H.264 + Opus (go2rtc/ffplay)
   - [ ] Flux carrier / security I/O field wiring
 - [x] SKU 6: S3 Sense HTTPS MJPEG field path (app = `iotSecurityCamera`)
 
 ### Phase 2 — Firmware port
 
 - [ ] Port `iotEnvironmentalSensor` off BME680 → SHTC3 (+ SGP later)
-- [x] Port SKU 5 security I/O onto P4 GPIOs; wire Matter 1.5 camera to intercom UX (bridge EVT/CMD; C6 policy + P4 sense/actuate)
+- [ ] Port SKU 5 Matter security endpoints onto P4 (local GPIO; no Hosted app bridge)
 - [ ] SKU 6: field-check ESPectre CSI occupancy while MJPEG `/stream` is on (firmware wired; not validated on hardware)
 
 ### Phase 3 — Flux carriers
@@ -215,6 +217,6 @@ Once carrier GPIOs are locked, keep [HARDWARE.md](HARDWARE.md) as GPIO source of
 
 ### Phase 4 — HA / manufacturing
 
-- [x] HA: SKU 6 stream-wrapper package; SKU 5 **no package** (Matter Live View)
+- [x] HA: SKU 6 stream-wrapper package; SKU 5 **no package** (RTSP/go2rtc + Matter I/O)
 - [ ] Slim SKU 6 firmware to video/stream-gate only (drop inherited doorbell/PIR/tamper code)
-- [ ] Update BUILD.md / MANUFACTURING.md targets when P4 builds land in-tree
+- [x] BUILD.md targets for in-tree `c6_app` / `p4_app` (no `KVS_SDK_PATH`)

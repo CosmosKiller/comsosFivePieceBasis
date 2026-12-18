@@ -1,0 +1,10 @@
+menu "CosmOS Hosted Bridge"
+
+    config COSMOS_HOSTED_BRIDGE_ENABLED
+        bool "Enable Hosted custom RPC (msg_id 0x1001)"
+        default y
+        help
+            Register esp_hosted custom callbacks for bridge_cmd. Disable only
+            for unit tests without Hosted.
+
+endmenu

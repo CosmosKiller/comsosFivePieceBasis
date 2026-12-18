@@ -116,89 +116,56 @@ idf.py build
 export ESP_MATTER_DEVICE_PATH=$ESP_MATTER_PATH/device_hal/device/esp32c5_devkit_c
 ```
 
-## SKU 5 — Waveshare ESP32-P4-WIFI6 (Matter 1.5 camera)
+## SKU 5 — Waveshare ESP32-P4-WIFI6 (P4 monolith + C6 adapter)
 
-**Product path (locked):** esp-matter **split mode** camera — same P4+C6 / SDIO layout as Espressif’s Function EV Board class.
+**Product path (ADR-017):** **P4** runs Matter security + CosmOS RTSP A/V + GPIO. **C6** is Espressif **Hosted `network_adapter` only** (Wi‑Fi/BLE). No Amazon KVS, no Matter camera cluster, no CosmOS app bridge.
 
 | Image | SoC | Role | Source |
 |-------|-----|------|--------|
-| `matter_camera` | ESP32-C6 | Matter + WebRTC **signaling** + security endpoints | `$ESP_MATTER_PATH/examples/camera/split_mode` + monorepo `iotDoorIntercom/c6/` |
-| `media_adapter` | ESP32-P4 | Capture / H.264 / WebRTC **media** + GPIO I/O | `$KVS_SDK_PATH/examples/streaming_only` + monorepo `iotDoorIntercom/p4/` |
+| `cosmos_sku5_p4` | ESP32-P4 | Matter (doorbell / PIR / tamper / siren) + OV5647/ES8311 **RTSP :8554** + GPIO | [`iotDoorIntercom/p4_app/`](../iotDoorIntercom/p4_app/) |
+| `network_adapter` | ESP32-C6 | Hosted Wi‑Fi/BLE co-processor only | `$KVS_SDK_PATH/examples/network_adapter` |
 
-**CosmOS glue (in-repo):** `iotDoorIntercom/{c6,p4,shared}` — Matter security endpoints on C6; doorbell/PIR/tamper/siren tasks on P4 via `BRIDGE_EVT_SECURITY_IO` / `BRIDGE_CMD_SET_SIREN`; Matter mic/speaker volume+mute via `BRIDGE_CMD_SET_AUDIO` → ES8311 (`esp_codec_dev_set_in_gain` / `set_out_vol` / mute). Upstream camera/WebRTC stay path-deps (layout A+C).
+**Deprecated:** `iotDoorIntercom/c6_app/` (Matter-on-C6), `cosmos_hosted_bridge` product path, [`patches/kvs/`](../iotDoorIntercom/patches/kvs/), `streaming_only` / `camera/split_mode`.
 
 ```bash
 export COSMOS_FIVE_PIECE_PATH=/path/to/cosmosFivePieceBasis
-./iotDoorIntercom/scripts/build_c6.sh
-./iotDoorIntercom/scripts/build_p4.sh
-```
-
-**Ownership:** Matter / OTA requestor / factory-reset **policy** on **C6**; P4 **senses/actuates** (GPIO22 reset button, battery ADC later) and reports over the Hosted bridge.
-
-**Extra dependency** (not in esp-matter alone):
-
-```bash
-git clone --recursive https://github.com/espressif/esp-port-for-amazon-kvs-sdk.git ~/esp/esp-port-for-amazon-kvs-sdk
+export ESP_MATTER_PATH=~/esp/esp-matter
 export KVS_SDK_PATH=~/esp/esp-port-for-amazon-kvs-sdk
+. ~/esp/esp-idf/export.sh
+./iotDoorIntercom/scripts/build_c6.sh   # network_adapter
+./iotDoorIntercom/scripts/build_p4.sh   # Matter + RTSP
 ```
 
-Pinned to **IDF v5.5.5** (required by `esp_lvgl_port` DPI callbacks used by KVS `streaming_only`). Waveshare bring-up uses Function EV v1.6 defaults + UART0 console / OV5647 / audio overlay (`sdkconfig.defaults.waveshare_p4_wifi6.esp32p4` under `$KVS_SDK_PATH/examples/streaming_only`).
+**Ownership:** Matter commissioning, OTA, factory-reset (**GPIO28**), and RTSP all on **P4**. C6 has no CosmOS logic.
+
+**C6 update path (preferred when Hosted already on C6):** `build_c6.sh` copies `network_adapter.bin` → `p4_app/slave_fw_bin/`. Flashing `p4_app` also writes the host **`slave_fw`** partition (`0x830000`). On boot, P4 compares Hosted versions and, if needed, pushes the image over **ESP-Hosted SDIO OTA** (`cosmos_hosted_slave_ota`) — **no Prog-C6 cable**. UART `slave_flasher` is not used on Waveshare WIFI6 / Function EV (no in-board P4↔C6 flash UART for that path).
 
 **Bring-up order (kit on hand):**
 
-1. C6 signaling (`split_mode`, `idf.py set-target esp32c6`) — Waveshare **C6 UART pads** + USB–TTL; short **IO9→GND** only while downloading, then **remove the strap** before normal boot (C6 must leave `waiting for download` or P4 Hosted/SDIO will never come up).
-
-   CosmOS enables Matter **Audio + Speaker** features (`HasSpeaker()=true` in `split_mode` `camera-device.h`) so the AVSM cluster advertises two-way talk. Rebuild C6 after pulling that change:
-
+1. **First-time / recovery only** — flash **C6** (`network_adapter`) via Waveshare **Prog-C6 / J2** + ESP-Prog; short **IO9→GND** only while downloading, then **remove the strap**.
    ```bash
-   export COSMOS_FIVE_PIECE_PATH=/path/to/cosmosFivePieceBasis
-   export ESP_MATTER_PATH=~/esp/esp-matter
-   . ~/esp/esp-idf/export.sh
+   idf.py -C "$KVS_SDK_PATH/examples/network_adapter" -p /dev/ttyUSB0 flash
+   ```
+   Skip this when C6 already runs a working Hosted slave (factory / prior flash).
+2. Build C6 then P4 (stages slave image), flash **P4** — board **USB-C** (QinHeng CH343, UART0):
+   ```bash
    ./iotDoorIntercom/scripts/build_c6.sh
-   idf.py -C $ESP_MATTER_PATH/examples/camera/split_mode -p /dev/ttyACM0 flash   # Arduino TTL = C6
-   ```
-
-2. P4 media (`streaming_only`, `idf.py set-target esp32p4`) — board **USB-C** (QinHeng CH343, UART0). Overlay chain used on this kit:
-
-   ```bash
-   export COSMOS_FIVE_PIECE_PATH=/path/to/cosmosFivePieceBasis
-   export KVS_SDK_PATH=~/esp/esp-port-for-amazon-kvs-sdk
-   . ~/esp/esp-idf/export.sh
    ./iotDoorIntercom/scripts/build_p4.sh
-   # or explicitly:
-   cd $KVS_SDK_PATH/examples/streaming_only
-   idf.py -D 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.defaults.esp32p4;sdkconfig.defaults.p4_function_ev_board_v16.esp32p4;sdkconfig.defaults.waveshare_p4_wifi6.esp32p4' set-target esp32p4
-   idf.py -p /dev/ttyACM1 build flash   # QinHeng = P4; Arduino TTL is usually the other ACM*
+   idf.py -C iotDoorIntercom/p4_app -p /dev/ttyACM0 flash
    ```
+   Watch for `hosted_slave_ota` logs; a version bump restarts P4 once after C6 activate.
+   Waveshare P4 samples are often **rev v1.x** (`CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y`). Keep **OV5647 RAW8 800×800**.
+3. Power-cycle with **IO9 free**; commission Matter on the P4; confirm `got ip:` then:
+   ```bash
+   ffplay -rtsp_transport tcp -fflags nobuffer rtsp://<p4-ip>:8554/
+   ```
+   go2rtc (native RTSP, preferred): `cosmos_door: rtsp://<p4-ip>:8554/` (TCP is the default; no `#tcp` needed). SDP tracks are `recvonly` video/mic plus an ONVIF `sendonly` Opus backchannel (`trackID=3`, only when the client sends `Require: www.onvif.org/ver20/backchannel`). Never mark video/mic `sendonly`: go2rtc treats that as a backchannel and drops the track. Units migrating from ADR-016 need **re-commission**.
 
-   Waveshare P4 samples are often **rev v1.x** (`CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y`). SDIO Hosted pins match Function EV (CLK18/CMD19/D0–D3=14–17, C6 reset GPIO54).
+**SKU 5 product firmware:** Waveshare **ESP32-P4-WIFI6** only — dual image (P4 app + C6 adapter). Use `iotDoorIntercom/scripts/build_*.sh` locally. **SKU 6** field firmware: `iotSecurityCamera` as `esp32s3` (HTTPS MJPEG `/stream`, still JPEG `/capture`, plain RTSP A/V `rtsp://<ip>:554/` with PDM mic on GPIO41/42, stream-gate OnOff, PIR occupancy on GPIO2). `/capture`, `/stream`, and RTSP share the same Matter stream gate. RTSP is TCP interleaved MJPEG+L16 with **no TLS** (preferred for live listen). The image is size-optimized and keeps the clusters those endpoints need (root commissioning, OnOff + Identify + Groups + Scenes, occupancy, power source, OTA requestor) plus the OV3660 driver. Wi-Fi Enterprise is off. This esp-matter pin still links the Binding and OTA Provider cluster implementations; no endpoint is created for them. Both OTA slots are 3.75 MB (`0x3E0000`); factory NVS is at `0x7E0000`. A board that still has factory data at `0x3E0000` needs that 24 KB copied to `0x7E0000` before a larger image is flashed over the old address.
 
-   **Audio (2-way):** Waveshare onboard **ES8311** @ I2C `0x18` + **NS4150B** PA matches Function EV BSP pins (I2C 7/8, I2S 9–13, PA GPIO53). Keep `CONFIG_BSP_SELECT_ESP32_P4_FUNCTION_EV_BOARD=y` and leave `CONFIG_MEDIA_STREAM_ENABLE_VIDEO_PLAYER` **off** (GPIO27 doorbell vs LCD_RST). After flash, confirm P4 boot logs:
+**SKU 6 PIR:** XIAO **D1 / GPIO2**, active-high, internal pull-down, same idea as the SKU 5 AM312. A 10 kΩ pull-down to GND belongs on the pin. Occupancy uses `kPassiveInfrared`. It does not start the siren. ESPectre is not linked in this image.
 
-   - `Audio capture IF ready (media_stream_get_audio_capture_if)`
-   - `Audio player IF ready (media_stream_get_audio_player_if)`
-   - `P4 audio levels ready (SET_AUDIO←C6, defaults mic/spk=254)`
-
-   Matter **MicrophoneVolumeLevel** / **SpeakerVolumeLevel** boot defaults are **254** (range Min=1 Max=254). Mic maps to ES8311 PGA with **ceil-to-6 dB** steps (max **42 dB**) so mid/high Matter levels are not stuck a step quiet. C6 pushes `BRIDGE_CMD_SET_AUDIO` on attribute change and at camera Init; P4 stores levels and applies on ES8311 open (first Live View) or immediately if already open. Look for:
-
-   - C6: `SET_AUDIO → P4 mic=254 mute=0 spk=254 mute=0`
-   - P4: `SET_AUDIO recv…` / `Applied mic levels…` / `Applied speaker levels…`
-
-   On first Live View session (codec open):
-
-   - `ESP32P4 microphone codec initialized (ES8311 path)`
-   - `OPUS audio player initialized`
-
-   Failures: `Failed to initialize microphone/speaker codec` → I2C/ES8311 probe; `No speaker codec on this board` → wrong BSP selected. Plug an **8 Ω** speaker on the MX1.25 header; PA is GPIO53 high (unmuted). Retest Live View: phone should hear the door mic; talkback should be audible on the speaker.
-
-   **Wi-Fi ownership (product path):** keep `CONFIG_STREAMING_WIFI_CREDENTIALS_FROM_KCONFIG` **off** so the P4 does **not** store SSID/password — C6 `matter_camera` owns Wi-Fi via Matter commissioning; P4 still calls `esp_wifi_connect()` (no `set_config`) and waits for `IP_EVENT_STA_GOT_IP` over ESP-Hosted. Do **not** push AP credentials from the P4 onto a Matter C6 (Hosted returns `ESP_ERR_WIFI_SSID`); commission the camera from Home Assistant / a Matter commissioner instead. Lab-only Hosted STA bring-up is for a non-Matter Hosted slave image — never commit secrets (use gitignored local `sdkconfig` only).
-
-   **Live View = noise / stuck:** confirm `got ip:` first. Kit cam = **Waveshare RPi Camera (B) / OV5647**. Use **RAW8 800×800** on this board — `VIDIOC_S_FMT` otherwise picks **1920×1080** first (still enabled formats), which overflows the ISP and yields garbage H.264 that looks like noise. Function EV defaults alone prefer SC2336.
-3. Power-cycle both chips with **IO9 free** (P4 Hosted resets the C6 on host boot — wait for Matter Wi-Fi to return); confirm P4 log shows ESP-Hosted slave ready + `got ip:`, then retry Live View. Wire doorbell / PIR / tamper / siren on the locked P4 GPIOs in [HARDWARE.md](HARDWARE.md#iotdoorintercom-sku-5) — CosmOS P4 I/O SoT is `iotDoorIntercom/p4/` + `shared/include/` (tact→3V3 + PD on GPIO27).
-
-**SKU 5 product firmware:** Waveshare **ESP32-P4-WIFI6** only — dual image (`esp32p4` media/I/O + `esp32c6` Matter camera). Dual-image **CI later**; use `iotDoorIntercom/scripts/build_*.sh` locally. **SKU 6** field firmware: `iotSecurityCamera` as `esp32s3` (HTTPS MJPEG `/stream`, still JPEG `/capture`, stream-gate OnOff, ESPectre CSI occupancy). `/capture` uses the same gate as `/stream`. The image is size-optimized and keeps the clusters those endpoints need (root commissioning, OnOff + Identify + Groups + Scenes, occupancy, power source, OTA requestor) plus the OV3660 driver. Wi-Fi Enterprise is off. This esp-matter pin still links the Binding and OTA Provider cluster implementations; no endpoint is created for them.
-
-**SKU 6 CSI:** `francescopace/espectre` is pinned in `iotSecurityCamera/main/idf_component.yml` from the staging registry (no stable production release yet). Matter keeps the Wi-Fi station. The SDK starts after the station has an IPv4 address and publishes `OccupancySensing` with feature `kRFSensing`. Optional ESPectre groups (Direct HTTP, MQTT, provisioning) stay off so they do not share the HTTPS server. The public SDK is **GPL-3.0-only**: a distributed image that links it is a GPLv3 combined work. Cosmos-authored files stay MIT. A bench flash that is not given to anyone else does not trigger that. Confirm on hardware that occupancy updates while `https://<device-ip>/stream` is on.
+**SKU 6 person:** `espressif/pedestrian_detect` 0.3.2 (`pico_s8_v1`, Apache-2.0 via esp-dl) runs on a JPEG copied out of the camera ring and publishes a second occupancy endpoint (`kVision`). It does not write the CSI endpoint and does not start the siren. A detection holds occupied for 2 seconds. Home Assistant shows it as a second occupancy binary sensor. esp-dl is C++20 and is compiled `-Os` (its own build file forces `-O3`, which does not fit the 3.75 MB slot). The task stacks for CSI and person detection live in PSRAM.
 
 Reference: [esp-matter camera](https://github.com/espressif/esp-matter/tree/main/examples/camera), [Waveshare ESP32-P4-WIFI6](https://docs.waveshare.com/ESP32-P4-WIFI6).
 
