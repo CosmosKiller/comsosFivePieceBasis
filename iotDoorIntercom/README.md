@@ -14,7 +14,9 @@ export KVS_SDK_PATH=~/esp/esp-port-for-amazon-kvs-sdk
 ./scripts/build_p4.sh   # Matter + RTSP on P4
 ```
 
-- Matter on **P4**: doorbell, PIR occupancy, tamper, siren — **no camera endpoint**.
+- Matter on **P4**: doorbell, PIR occupancy, tamper, siren — **no camera endpoint**, **no semantic tags**, **no battery**.
+- Matter OTA requestor on P4 (`*-ota.bin`); C6 still updates via Hosted SDIO OTA.
+- Identify: status LED **GPIO22** blinks (not the siren).
 - Video/audio on **P4**: `rtsp://<p4-ip>:8554/` (H.264 800×800 + Opus).
 - **C6** has no CosmOS app logic — Espressif `network_adapter` only.
 - **C6 update (typical):** `build_c6.sh` stages `network_adapter.bin` into `p4_app/slave_fw_bin/`; flashing P4 writes the `slave_fw` partition; on boot P4 pushes it over **Hosted SDIO OTA** when versions differ — **no Prog-C6**.

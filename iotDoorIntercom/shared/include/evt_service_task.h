@@ -56,6 +56,14 @@ typedef struct {
 esp_err_t evt_service_init(void);
 /** Prefer local Matter publisher (ADR-017). NULL falls back to Hosted bridge if enabled. */
 void evt_service_set_security_publisher(evt_security_io_publisher_t cb);
+/**
+ * Matter Identify UX: blink status LED (GPIO22) while active; restore event
+ * LED state on stop. HA "Identify device" uses this. Auto-stops after ~15 s
+ * if STOP never arrives.
+ */
+void evt_service_identify(bool active);
+/** Short blink burst (EFFECT); always auto-stops. */
+void evt_service_identify_pulse(uint32_t duration_ms);
 esp_err_t evt_service_post(evt_service_event_t *evt);
 esp_err_t evt_service_post_from_isr(evt_service_event_t *evt, BaseType_t *woken);
 

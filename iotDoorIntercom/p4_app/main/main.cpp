@@ -18,7 +18,9 @@
 #include <esp_matter.h>
 
 #include <cosmos_hosted_slave_ota.h>
+#include <cosmos_matter_events.h>
 #include <cosmos_matter_ota.h>
+#include <evt_service_task.h>
 #include <factory_reset_task.h>
 #include <rtsp_av_task.h>
 #include <security_endpoints.h>
@@ -73,12 +75,29 @@ static esp_err_t app_attribute_update_cb(attribute::callback_type_t type, uint16
     return ESP_OK;
 }
 
+/**
+ * Matter Identify: commissioner / HA "Identify device" → blink status LED
+ * (GPIO22). Not the siren. START/STOP follow IdentifyTime; EFFECT is a short
+ * blink burst that always auto-stops.
+ */
+static esp_err_t app_identification_cb(identification::callback_type_t type, uint16_t endpoint_id, uint8_t effect_id,
+                                       uint8_t effect_variant, void *priv_data)
+{
+    if (type == identification::START) {
+        evt_service_identify(true);
+    } else if (type == identification::STOP) {
+        evt_service_identify(false);
+    } else if (type == identification::EFFECT) {
+        evt_service_identify_pulse(1000);
+    }
+    return cosmos_matter_app_identification_cb(type, endpoint_id, effect_id, effect_variant, priv_data);
+}
+
 static void app_event_cb(const ChipDeviceEvent *event, intptr_t arg)
 {
-    (void)arg;
+    cosmos_matter_handle_device_event(event, arg);
     switch (event->Type) {
     case chip::DeviceLayer::DeviceEventType::kInterfaceIpAddressChanged:
-        ESP_LOGI(TAG, "Interface IP changed");
         start_rtsp_once();
         break;
     default:
@@ -110,7 +129,7 @@ extern "C" void app_main(void)
     }
 
     node::config_t node_config;
-    node_t *node = node::create(&node_config, app_attribute_update_cb, NULL);
+    node_t *node = node::create(&node_config, app_attribute_update_cb, app_identification_cb);
     if (node == nullptr) {
         ESP_LOGE(TAG, "node::create failed");
         return;

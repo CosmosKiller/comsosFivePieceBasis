@@ -827,7 +827,7 @@ Target: `esp32c5` on Waveshare BSP. Replace `bme680_task` with **SHTC3** (+ **SG
 **Video:** CosmOS **RTSP** on P4 (`rtsp://<p4-ip>:8554/`, H.264 + Opus).  
 **PID (test):** `0x8005` — see [MANUFACTURING.md](MANUFACTURING.md).  
 **HA:** **No package for now** — go2rtc / Generic Camera for video + native Matter I/O entities.  
-**Platform:** ADR-016 — [ARCHITECTURE.md](ARCHITECTURE.md) (supersedes ADR-015 Matter Live View for this kit phase).
+**Platform:** ADR-017 — [ARCHITECTURE.md](ARCHITECTURE.md) (P4 monolith + C6 Hosted adapter).
 
 > **HTTPS MJPEG** is **SKU 6** only. SKU 5 product video is CosmOS RTSP (no Amazon KVS).
 
@@ -838,12 +838,15 @@ Target: `esp32c5` on Waveshare BSP. Replace `bme680_task` with **SHTC3** (+ **SG
 | ---- | ------ |
 | Main electronics | Waveshare **ESP32-P4-WIFI6** (P4 + C6) |
 | Camera | **MIPI-CSI** on P4 — kit: **Waveshare RPi Camera (B) Rev 2.0 (OV5647)** |
-| Matter / Wi-Fi | **ESP32-C6** companion — Matter signaling + Wi-Fi 6 |
+| Matter / Wi-Fi | **P4** owns Matter; **C6** = Hosted Wi‑Fi/BLE `network_adapter` only |
 | Video | CosmOS RTSP H.264 (OV5647 RAW8 **800×800**) via go2rtc/ffplay |
-| Audio / 2-way | Onboard **ES8311** + **NS4150B**; Opus on RTSP; levels via `BRIDGE_CMD_SET_AUDIO` |
-| Matter entities | Doorbell, PIR occupancy, tamper contact, siren OnOff (**no camera**) |
+| Audio / 2-way | Onboard **ES8311** + **NS4150B**; Opus on RTSP; levels local in `av_audio` |
+| Matter entities | Doorbell, PIR occupancy, tamper contact, siren OnOff (**no camera**, **no semantic tags**) |
+| Identify UX | Status **LED GPIO22** blinks on Matter Identify (not the siren) |
+| OTA | Matter OTA requestor on P4 + Hosted SDIO OTA for C6 |
+| Battery / Power Source | **Out of scope** for this SKU (no `%` entity) |
 | HA package | **None for now** |
-| Flux carrier | Doorbell, AM312 PIR, tamper (leaf + pogo), siren LED/piezo, 1S battery as needed |
+| Flux carrier | Doorbell, AM312 PIR, tamper (leaf + pogo), siren LED/piezo |
 | Form | Outdoor doorbell / wall-mount |
 | Door lock | None for v1 |
 
@@ -871,7 +874,7 @@ Same pinout as Espressif Function EV BSP (`espressif/esp32_p4_function_ev_board`
 | I2S DIN ← codec | **GPIO11** | Mic capture (ASDOUT) |
 | PA enable | **GPIO53** | **NS4150B**, active high |
 
-Speaker connector: MX1.25 2P, **8 Ω / 2 W**. Mic is onboard (analog into ES8311). Matter Camera AVSM **MicrophoneVolumeLevel** / **SpeakerVolumeLevel** (default **254**, Min=1 Max=254) are applied on P4 via `esp_codec_dev_set_in_gain` / `set_out_vol` (+ mute); mic PGA uses ceil-to-6 dB steps up to **42 dB**; PA enable follows codec mute.
+Speaker connector: MX1.25 2P, **8 Ω / 2 W**. Mic is onboard (analog into ES8311). Levels are **local** (`av_audio_set_levels` / codec gain) — **no Matter Camera AVSM** (ADR-017). Mic PGA is firmware-fixed (currently 24 dB) with optional digital boost; PA enable follows codec mute.
 
 ### GPIO map (must match firmware)
 

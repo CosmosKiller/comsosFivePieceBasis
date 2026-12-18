@@ -68,8 +68,9 @@ A **six-SKU** Matter / Home Assistant device family: door contact + alarm, dual-
 | SKU 5 main board | [Waveshare ESP32-P4-WIFI6](https://docs.waveshare.com/ESP32-P4-WIFI6) (P4 + ESP32-C6-MINI-1) | Espressif Matter camera class; kit on hand |
 | SKU 5 MCU split | **P4** = Matter + RTSP A/V + GPIO; **C6** = Wi-Fi/BLE Hosted adapter only | ADR-017 (esp-matter camera *standalone* layout) |
 | SKU 5 camera goal | **CosmOS RTSP** H.264+Opus on P4 (RAW8 800×800) | Viewer via go2rtc/ffplay; not Matter Live View |
-| SKU 5 Matter entities | **Doorbell + PIR + tamper + siren** (carrier) only | Native Matter on P4; **no camera cluster**; **no HA package for now** |
-| SKU 5 Flux role | **Outdoor expansion carrier** | Doorbell, PIR, tamper, siren, battery/power as needed |
+| SKU 5 Matter entities | **Doorbell + PIR + tamper + siren** (carrier) only | Native Matter on P4; **no camera cluster**; **no semantic tags**; **no HA package for now** |
+| SKU 5 power | USB / kit supply | **Battery / Power Source out of scope** for this SKU |
+| SKU 5 Flux role | **Outdoor expansion carrier** | Doorbell, PIR, tamper, siren (no battery sense in v1 FW) |
 | SKU 6 main board | **Seeed XIAO ESP32-S3 Sense** (OV3660 DVP) | HTTPS MJPEG; HA `camera.*` via MJPEG IP Camera |
 | SKU 6 product role | **MJPEG security camera** | Video + still JPEG + siren OnOff; **no doorbell / PIR / tamper** |
 | SKU 6 deferred | **Siren** + **presence** ([espectre](https://github.com/francescopace/espectre) CSI) | Not in v1 feature set |
