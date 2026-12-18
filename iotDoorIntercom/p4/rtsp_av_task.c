@@ -365,9 +365,18 @@ static void play_talkback(const uint8_t *pkt, size_t len)
     }
     esp_err_t err = av_audio_play_opus(pkt + hdr, len - hdr);
     s_talk_pkts++;
-    if ((s_talk_pkts % 100) == 1) {
-        ESP_LOGI(TAG, "talkback rtp #%u payload=%u play=%s", (unsigned)s_talk_pkts,
-                 (unsigned)(len - hdr), esp_err_to_name(err));
+    /* NO_MEM = queue full after drop-oldest (load shed). Don't cry TIMEOUT. */
+    if (err == ESP_OK) {
+        if ((s_talk_pkts % 200) == 1) {
+            ESP_LOGI(TAG, "talkback rtp #%u payload=%u", (unsigned)s_talk_pkts,
+                     (unsigned)(len - hdr));
+        }
+    } else if (err == ESP_ERR_NO_MEM) {
+        if ((s_talk_pkts % 200) == 1) {
+            ESP_LOGD(TAG, "talkback drop under load #%u", (unsigned)s_talk_pkts);
+        }
+    } else if ((s_talk_pkts % 50) == 1) {
+        ESP_LOGW(TAG, "talkback rtp #%u play=%s", (unsigned)s_talk_pkts, esp_err_to_name(err));
     }
 }
 

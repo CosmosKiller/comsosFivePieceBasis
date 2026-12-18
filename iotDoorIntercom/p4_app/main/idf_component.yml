@@ -3,8 +3,10 @@ dependencies:
     path: ../../../components/cosmos_matter_common
   espressif/button:
     version: "*"
+  # Same tree as C6 network_adapter (Hosted 2.12.x). Registry * resolved to
+  # 2.7.x → "Host < Co-proc" warning. Requires KVS_SDK_PATH at configure time.
   espressif/esp_hosted:
-    version: "*"
+    path: ${KVS_SDK_PATH}/components/esp_hosted
   espressif/esp_wifi_remote:
     version: "*"
   # No Function EV BSP — it pulls LVGL/LCD; ES8311 is driven by p4/av_audio.c.

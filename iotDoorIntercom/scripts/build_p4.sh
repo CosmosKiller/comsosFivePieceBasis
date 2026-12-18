@@ -6,6 +6,7 @@ set -euo pipefail
 
 : "${ESP_MATTER_PATH:?set ESP_MATTER_PATH}"
 : "${IDF_PATH:?source ESP-IDF export.sh first}"
+: "${KVS_SDK_PATH:?set KVS_SDK_PATH (esp-port-for-amazon-kvs-sdk; Hosted 2.12 host)}"
 
 # CHIP/GN toolchain (same as other CosmOS Matter apps).
 # shellcheck source=/dev/null

@@ -140,6 +140,8 @@ export KVS_SDK_PATH=~/esp/esp-port-for-amazon-kvs-sdk
 
 **C6 update path (preferred when Hosted already on C6):** `build_c6.sh` copies `network_adapter.bin` → `p4_app/slave_fw_bin/`. Flashing `p4_app` also writes the host **`slave_fw`** partition (`0x830000`). On boot, P4 compares Hosted versions and, if needed, pushes the image over **ESP-Hosted SDIO OTA** (`cosmos_hosted_slave_ota`) — **no Prog-C6 cable**. UART `slave_flasher` is not used on Waveshare WIFI6 / Function EV (no in-board P4↔C6 flash UART for that path).
 
+**Hosted version pin:** `p4_app` uses **`$KVS_SDK_PATH/components/esp_hosted`** (2.12.x) — the same tree as `network_adapter` — so the P4 host matches the C6 co-proc (avoids `Host [2.7] < Co-proc [2.12]`). `KVS_SDK_PATH` is required to configure/build P4.
+
 **Bring-up order (kit on hand):**
 
 1. **First-time / recovery only** — flash **C6** (`network_adapter`) via Waveshare **Prog-C6 / J2** + ESP-Prog; short **IO9→GND** only while downloading, then **remove the strap**.

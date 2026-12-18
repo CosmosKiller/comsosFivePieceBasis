@@ -36,7 +36,8 @@ static const char *TAG = "av_audio";
 #define FRAME_SAMPLES (SAMPLE_RATE * FRAME_MS / 1000)
 #define OPUS_BITRATE 24000
 #define OUT_QUEUE_LEN 24
-#define IN_QUEUE_LEN 96
+/* Deep enough for ~2 s of 20 ms Opus while video FU trains stall the decoder. */
+#define IN_QUEUE_LEN 128
 #define PCM_OUT_BYTES (FRAME_SAMPLES * sizeof(int16_t) * CHANNELS)
 /* ES8311 PGA: 0–42 dB in 6 dB steps. 42 + digital boost hard-clips → crackle. */
 #define AV_MIC_GAIN_DB 24.0f
@@ -174,10 +175,14 @@ static esp_err_t open_es8311(void)
         .glitch_ignore_cnt = 7,
         .flags.enable_internal_pullup = true,
     };
-    /* Prefer shared I2C0 from camera SCCB (av_video registers first). */
+    /* Camera SCCB owns I2C0 (av_video create-first). Only create if absent —
+     * calling new_master_bus on a live bus thrashes the peripheral. */
     esp_err_t err = i2c_master_get_bus_handle(I2C_NUM_0, &s_i2c);
-    if (err != ESP_OK) {
+    if (err != ESP_OK || s_i2c == NULL) {
         err = i2c_new_master_bus(&bus_cfg, &s_i2c);
+        if (err == ESP_ERR_INVALID_STATE) {
+            err = i2c_master_get_bus_handle(I2C_NUM_0, &s_i2c);
+        }
     }
     if (err != ESP_OK) {
         return err;
@@ -499,8 +504,8 @@ esp_err_t av_audio_start(void)
         s_running = false;
         return ESP_ERR_NO_MEM;
     }
-    /* Decoder above encoder so talkback is not starved by mic encode. */
-    if (xTaskCreatePinnedToCore(decoder_task, "av_opus_rx", 24576, NULL, 7, &s_dec_task, 0) !=
+    /* Decoder on CPU1 (with rtsp_cli) above encoder so talkback beats mic+encode. */
+    if (xTaskCreatePinnedToCore(decoder_task, "av_opus_rx", 24576, NULL, 8, &s_dec_task, 1) !=
         pdPASS) {
         s_running = false;
         return ESP_ERR_NO_MEM;
@@ -570,7 +575,7 @@ esp_err_t av_audio_play_opus(const uint8_t *data, size_t len)
     }
     memcpy(frame.data, data, len);
     /* Prefer latest talkback: drop oldest if the decoder fell behind. */
-    for (int tries = 0; tries < 4; tries++) {
+    for (int tries = 0; tries < 8; tries++) {
         if (xQueueSend(s_in_q, &frame, 0) == pdTRUE) {
             s_talk_last_us = esp_timer_get_time();
             return ESP_OK;
@@ -583,5 +588,6 @@ esp_err_t av_audio_play_opus(const uint8_t *data, size_t len)
         }
     }
     free(frame.data);
-    return ESP_ERR_TIMEOUT;
+    /* Still behind — intentional drop, not a hard failure. */
+    return ESP_ERR_NO_MEM;
 }

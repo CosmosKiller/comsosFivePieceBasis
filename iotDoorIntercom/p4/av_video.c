@@ -154,9 +154,7 @@ static esp_err_t shared_i2c_ensure(void)
     if (s_i2c) {
         return ESP_OK;
     }
-    if (i2c_master_get_bus_handle(I2C_NUM_0, &s_i2c) == ESP_OK && s_i2c) {
-        return ESP_OK;
-    }
+    /* Create first — get_bus_handle() logs E when the port was never opened. */
     i2c_master_bus_config_t bus_cfg = {
         .i2c_port = I2C_NUM_0,
         .sda_io_num = SCCB_SDA,
