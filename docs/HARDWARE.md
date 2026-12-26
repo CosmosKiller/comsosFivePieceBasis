@@ -990,7 +990,7 @@ Do not keep the XIAO S3 Sense (OV3660 DVP) as the camera solution on this carrie
 
 **Module:** [Seeed XIAO ESP32-S3 Sense](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (OV3660 DVP, PID `0x3660`)  
 **Matter role:** OnOff **siren** + PIR occupancy + person occupancy + two relay OnOff switches (no Matter camera cluster). The stream-gate OnOff is deferred.  
-**Video:** plain RTSP `rtsp://<ip>:554/` (MJPEG + L16 mic). The live stream stays open.
+**Video:** plain RTSP `rtsp://<ip>:554/` (MJPEG + L16 mic). The live stream stays open. Capture is VGA 640×480, JPEG quality 10, 20 MHz XCLK, matching the ESPHome `esp32_camera` defaults.
 **PID (test):** `0x8006` — see [MANUFACTURING.md](MANUFACTURING.md).  
 **HA:** Live view is the RTSP URL; there is no MJPEG HTTP camera URL.
 **Platform:** locked 2026-09-20 — [ARCHITECTURE.md](ARCHITECTURE.md) ADR-014.
