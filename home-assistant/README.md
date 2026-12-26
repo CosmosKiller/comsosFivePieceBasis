@@ -5,7 +5,7 @@ Device/SKU HA YAML that ships with firmware documentation. **Canonical** locatio
 | Path | Purpose |
 |------|---------|
 | [packages/cosmos_door_sensor.yaml](packages/cosmos_door_sensor.yaml) | Low-battery notify + latch — `iotDoorSensor` |
-| [packages/cosmos_security_camera.yaml](packages/cosmos_security_camera.yaml) | MJPEG wrapper + presence/siren/auto-off — `iotSecurityCamera` (SKU 6) |
+| [packages/cosmos_security_camera.yaml](packages/cosmos_security_camera.yaml) | Stream gate + presence/siren/auto-off — `iotSecurityCamera` (SKU 6) |
 | [packages/cosmos_security.yaml](packages/cosmos_security.yaml) | Intrusion alarm for door/window trips (strobe + sirens) |
 | [lovelace/cosmos_security_camera.yaml](lovelace/cosmos_security_camera.yaml) | Security-cam dashboard view (stock cards) |
 | [secrets.yaml.example](secrets.yaml.example) | Optional stream URL note (camera is UI-configured) |
@@ -23,18 +23,13 @@ Device/SKU HA YAML that ships with firmware documentation. **Canonical** locatio
 3. **Developer tools → Check configuration** → restart HA.
 4. Replace every `# TODO` entity id after Matter commissioning.
 
-## Add SKU 6 MJPEG camera (UI — required)
+## Add SKU 6 RTSP camera
 
-SKU 6 has **no Matter camera entity**. YAML `camera: platform: mjpeg` is **not** supported in current HA. Add the stream in the UI:
+SKU 6 has **no Matter camera entity** and **no HTTPS MJPEG server**. Live video and microphone audio are on `rtsp://<device-ip>:554/` while the Matter stream gate is On.
 
-1. Enable the Matter **stream gate** switch (so `/stream` answers).
-2. **Settings → Devices & services → Add integration → MJPEG IP Camera**
-3. MJPEG URL: `https://<device-ip>/stream`  
-   Still image URL: `https://<device-ip>/capture`  
-   Verify SSL: **off** (self-signed Beta cert)  
-   Name: **Cosmos Security Camera** (entity becomes `camera.cosmos_security_camera`)  
-   On an existing integration: **Configure** and add the still image URL. Both URLs answer only while the stream gate is On.
-4. If the entity id differs, rename it or update Lovelace to match.
+1. Enable the Matter **stream gate** switch.
+2. Open `rtsp://<device-ip>:554/` in an RTSP client, or add that URL to go2rtc.
+3. The old MJPEG IP Camera URLs `https://<device-ip>/stream` and `https://<device-ip>/capture` are gone.
 
 ## Install security-cam Lovelace view
 
@@ -56,12 +51,10 @@ After commissioning each unit, add its `switch.*_siren` to the **Security System
 
 | Role | Typical domain | Used as |
 |------|----------------|---------|
-| Stream gate (OnOff) | `switch.*` | Enable / disable HTTPS `/stream` |
-| MJPEG camera | `camera.cosmos_security_camera` | Created via UI (MJPEG IP Camera) |
-| Presence | `binary_sensor.*` | Matter occupancy (CSI / RF sensing). Wire the package TODO after commissioning |
+| Stream gate (OnOff) | `switch.*` | Enable / disable RTSP `rtsp://<device-ip>:554/` |
+| Presence | `binary_sensor.*` | Matter occupancy. Wire the package TODO after commissioning |
 | Siren | `switch.*` | Matter OnOff. On = blink GPIO1; Off = silence |
 | Auto-off helper | `input_number.*` | Minutes until stream gate Off |
-| Snapshot | `camera.cosmos_security_camera` | Still image URL `https://<device-ip>/capture` (same gate as `/stream`) |
 
 ## Entity checklist (SKU 5 door intercom)
 

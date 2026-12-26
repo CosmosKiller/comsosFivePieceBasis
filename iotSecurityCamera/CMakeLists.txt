@@ -53,5 +53,15 @@ if(CONFIG_IDF_TARGET_ESP32C2)
 endif()
 
 idf_build_set_property(CXX_COMPILE_OPTIONS "-std=gnu++17;-Os;-DCHIP_HAVE_CONFIG_H" APPEND)
+# esp-dl uses C++20 (requires) and forces -O3. The project flag above is gnu++17
+# and -Os; these later flags win. -Os on esp-dl is what keeps the image in the slot.
+foreach(comp espressif__esp-dl espressif__pedestrian_detect main)
+    idf_component_get_property(comp_lib ${comp} COMPONENT_LIB)
+    target_compile_options(${comp_lib} PRIVATE "-std=gnu++20")
+endforeach()
+idf_component_get_property(esp_dl_lib espressif__esp-dl COMPONENT_LIB)
+# SHELL: keeps this -Os after esp-dl's own -O3. A bare -Os is deduped with the
+# earlier project flag and the -O3 wins.
+target_compile_options(${esp_dl_lib} PRIVATE "SHELL:-Os")
 idf_build_set_property(C_COMPILE_OPTIONS "-Os" APPEND)
 idf_build_set_property(COMPILE_OPTIONS "-Wno-format-nonliteral;-Wno-format-security" APPEND)

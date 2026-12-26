@@ -263,7 +263,7 @@ Firmware GPIO + Flux prompts in this file are the **source of truth** until Gerb
 | iotEnvironmentalSensor (3) | **Platform agreed:** Waveshare C5-Touch-LCD-2.8 + Flux carrier (**SGP41**); see ARCHITECTURE.md           | *Add carrier Flux URL when shared*                                               |
 | iotBedsideLamp (4)         | Prompt + BOM ready (Ø50 mm)                                                                          | *Add project URL when shared*                                                    |
 | iotDoorIntercom (5)        | **Platform agreed:** Waveshare ESP32-P4-WIFI6 + Matter 1.5 cam + Flux outdoor carrier                | *Add carrier Flux URL when shared*                                               |
-| iotSecurityCamera (6)      | **Locked:** XIAO ESP32-S3 Sense HTTPS MJPEG; CSI presence (espectre) later                           | *Add carrier Flux URL when shared*                                               |
+| iotSecurityCamera (6)      | **Locked:** XIAO ESP32-S3 Sense RTSP A/V; CSI presence (espectre) later                              | *Add carrier Flux URL when shared*                                               |
 
 
 When a Flux or KiCad project is public (or in a private hardware repo), paste the URL in the table above and optionally add a `hardware/` submodule or sibling repo note here.
@@ -829,7 +829,7 @@ Target: `esp32c5` on Waveshare BSP. Replace `bme680_task` with **SHTC3** (+ **SG
 **HA:** **No package for now** — go2rtc / Generic Camera for video + native Matter I/O entities.  
 **Platform:** ADR-017 — [ARCHITECTURE.md](ARCHITECTURE.md) (P4 monolith + C6 Hosted adapter).
 
-> **HTTPS MJPEG** is **SKU 6** only. SKU 5 product video is CosmOS RTSP (no Amazon KVS).
+> **SKU 6** video is plain RTSP MJPEG+L16 on the S3 Sense. SKU 5 product video is CosmOS RTSP H.264+Opus on the P4 (no Amazon KVS).
 
 ### Product decisions (locked for v1)
 
@@ -990,9 +990,9 @@ Do not keep the XIAO S3 Sense (OV3660 DVP) as the camera solution on this carrie
 
 **Module:** [Seeed XIAO ESP32-S3 Sense](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (OV3660 DVP, PID `0x3660`)  
 **Matter role:** OnOff **stream gate** + OnOff **siren** + PIR occupancy (no Matter camera cluster).  
-**Video:** HTTPS MJPEG `GET /stream` and still JPEG `GET /capture` (both follow the stream gate).  
+**Video:** plain RTSP `rtsp://<ip>:554/` (MJPEG + L16 mic). The stream follows the Matter stream gate.
 **PID (test):** `0x8006` — see [MANUFACTURING.md](MANUFACTURING.md).  
-**HA:** Package wraps the MJPEG stream (UI MJPEG IP Camera + OnOff gate helpers).  
+**HA:** Package wraps the stream gate. Live view is the RTSP URL; there is no MJPEG HTTP camera URL.
 **Platform:** locked 2026-09-20 — [ARCHITECTURE.md](ARCHITECTURE.md) ADR-014.
 
 ### Product decisions (locked for v1)
@@ -1000,9 +1000,9 @@ Do not keep the XIAO S3 Sense (OV3660 DVP) as the camera solution on this carrie
 | Item | Choice |
 | ---- | ------ |
 | Main electronics | Seeed **XIAO ESP32-S3 Sense** |
-| Camera (now) | Onboard **OV3660** → HTTPS MJPEG `/stream` |
-| Snapshot | **`GET /capture`** — one JPEG, same stream gate as `/stream` |
-| Matter | Stream-gate OnOff + siren OnOff + PIR occupancy + person occupancy (+ battery if kept); **no** doorbell / tamper |
+| Camera (now) | Onboard **OV3660** → RTSP MJPEG `rtsp://<ip>:554/` |
+| Audio | Onboard PDM mic → RTSP L16, same stream gate |
+| Matter | Stream-gate OnOff + siren OnOff + PIR occupancy + person occupancy + two relay OnOff switches (+ battery if kept); **no** doorbell / tamper |
 | Siren | **GPIO1 (D0)** — same blink as SKU 5; latched until the Matter siren OnOff is Off |
 | Presence | **GPIO2 (D1)** — AM312-style PIR, active-high, 10 kΩ pull-down. Does not trip the siren |
 | Person | **Lab:** `pedestrian_detect` on a copied JPEG → second occupancy endpoint (`kVision`). Does not trip the siren |
@@ -1013,19 +1013,19 @@ Do not keep the XIAO S3 Sense (OV3660 DVP) as the camera solution on this carrie
 
 | Signal | Function |
 |--------|----------|
-| Stream gate | Matter OnOff — enables / disables MJPEG clients |
+| Stream gate | Matter OnOff — enables / disables RTSP clients and the mic |
 | Siren | Matter OnOff — GPIO1 (XIAO D0), active-high. NPN + piezo; do not source the buzzer from the pin |
 | Presence | Matter occupancy — PIR on GPIO2 (XIAO D1), active-high |
+| Relay 1 | Matter OnOff — GPIO4 (XIAO D3), active-high. NPN or 3.3 V relay module; 10 kΩ pull-down; do not source the coil from the pin |
+| Relay 2 | Matter OnOff — GPIO6 (XIAO D5), same drive as relay 1 |
 | Factory reset | GPIO0 (BOOT) long-press |
-| HTTPS cert | Embedded Beta self-signed (`main/certs/`) |
 
 ### Bring-up checklist
 
-- [x] HTTPS MJPEG streams; HA MJPEG IP Camera entity
+- [x] RTSP MJPEG + L16 streams while the Matter stream gate is On
 - [x] Matter stream gate
 - [ ] Slim firmware: remove inherited doorbell / PIR / tamper / siren tasks
-- [x] Snapshot endpoint `GET /capture`
-- [ ] Presence on hardware: ESPectre CSI occupancy while `/stream` is on
+- [ ] Presence on hardware: ESPectre CSI occupancy while RTSP is on
 - [x] Siren blink on GPIO1 (D0); Matter OnOff starts and clears it
 
 ### GPIO map (must match firmware)
@@ -1036,6 +1036,8 @@ Camera DVP pins stay in `cam_task.h`. Do not reuse them for the siren.
 | -------- | -------- | -------- | -------- |
 | D0 | **GPIO1** | `ALARM_LED_PIN` | Siren, active-high via NPN |
 | D1 | **GPIO2** | `PIR_PIN` | PIR (AM312) OUT, active-high, 10 kΩ to GND |
+| D3 | **GPIO4** | `RELAY1_PIN` | Relay 1, active-high, 10 kΩ pull-down |
+| D5 | **GPIO6** | `RELAY2_PIN` | Relay 2, active-high, 10 kΩ pull-down |
 | D4 | **GPIO5** | `CONFIG_COSMOS_BATTERY_ADC_GPIO` | Battery ADC |
 | BOOT | **GPIO0** | `CONFIG_FACTORY_RESET_BUTTON_GPIO` | Factory reset long-press |
 | Sense mic | **GPIO42** | `PDM_MIC_CLK_GPIO` | Onboard PDM clock (I2S0) |
@@ -1043,5 +1045,5 @@ Camera DVP pins stay in `cam_task.h`. Do not reuse them for the siren.
 
 ### Firmware modules
 
-**App:** `iotSecurityCamera/` — `cam_task` + `http_stream_task` (HTTPS MJPEG) + `rtsp_stream_task` (plain RTSP MJPEG+L16) + `pdm_mic_task` + Matter stream-gate OnOff + siren OnOff (`panic_alarm_task`) + `pir_presence_task` (GPIO2) + `person_detect_task`. Doorbell and tamper are not in this app. RTSP URL `rtsp://<ip>:554/` is gated by the same stream OnOff (no TLS on A/V).
+**App:** `iotSecurityCamera/` — `cam_task` + `rtsp_stream_task` (plain RTSP MJPEG+L16) + `pdm_mic_task` + Matter stream-gate OnOff + siren OnOff (`panic_alarm_task`) + `relay_task` (GPIO4 / GPIO6) + `pir_presence_task` (GPIO2) + `person_detect_task`. Doorbell and tamper are not in this app. RTSP URL `rtsp://<ip>:554/` is gated by the stream OnOff (no TLS on A/V).
 

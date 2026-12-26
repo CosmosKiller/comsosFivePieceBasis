@@ -33,6 +33,44 @@ dependencies:
       registry_url: https://components.espressif.com
       type: service
     version: 1.1.1
+  espressif/dl_fft:
+    component_hash: 3e8f7d34e04bfa6333f289a6d126745bebe0cee9311b81a6a5d106047f63ef65
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    version: 0.7.0
+  espressif/esp-dl:
+    component_hash: d792e72ab3858d805d8918d1215a862541344625f62134597866834de666fd04
+    dependencies:
+    - name: espressif/dl_fft
+      registry_url: https://components.espressif.com
+      require: private
+      version: '>=0.6.0'
+    - name: espressif/esp_new_jpeg
+      registry_url: https://components.espressif.com
+      require: private
+      version: ^1
+    - name: idf
+      require: private
+      version: '*'
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    targets:
+    - esp32
+    - esp32c2
+    - esp32c3
+    - esp32c5
+    - esp32c6
+    - esp32p4
+    - esp32s2
+    - esp32s3
+    - esp32s31
+    version: 3.3.12
   espressif/esp32-camera:
     component_hash: 44a314ca50a150cffe54cc47390503a5930867409ac05b6e156ca568d7121ddd
     dependencies:
@@ -83,6 +121,25 @@ dependencies:
       registry_url: https://components.espressif.com
       type: service
     version: 1.3.1
+  espressif/esp_new_jpeg:
+    component_hash: e1e7e6991193c41ed6c9fc386702aa7821433319e7aa9c3147cd3236310cd69c
+    dependencies: []
+    source:
+      registry_url: https://components.espressif.com
+      type: service
+    targets:
+    - esp32
+    - esp32s2
+    - esp32s3
+    - esp32s31
+    - esp32p4
+    - esp32c2
+    - esp32c3
+    - esp32c5
+    - esp32c6
+    - esp32c61
+    - esp32h4
+    version: 1.0.2
   espressif/esp_secure_cert_mgr:
     component_hash: 0b83e150f48d6839f0a0a8753850be55a51cc298cfca7658f21d355d5f41dd67
     dependencies:
@@ -113,29 +170,17 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.13.1
-  francescopace/espectre:
-    component_hash: 4569565da28cd9ba21ec78a3cd7325a46f2e13aa774b44e24193c527244ad867
+  espressif/pedestrian_detect:
+    component_hash: 882a6986cb5e7e9bb8e87861fb42379a7eeb2f4a4a78104c6a78f42a6cb35fb4
     dependencies:
-    - name: espressif/mdns
+    - name: espressif/esp-dl
       registry_url: https://components.espressif.com
       require: private
-      rules:
-      - if: $CONFIG{ESPECTRE_SDK_ENABLE_DIRECT} == True
-      version: 1.12.0
-    - name: idf
-      require: private
-      version: '>=5.5.5,<5.6.0'
+      version: ~3.3.0
     source:
-      registry_url: https://components-staging.espressif.com
+      registry_url: https://components.espressif.com/
       type: service
-    targets:
-    - esp32
-    - esp32s2
-    - esp32s3
-    - esp32c3
-    - esp32c5
-    - esp32c6
-    version: 3.0.0-rc2-14-g4ef3782.main
+    version: 0.3.2
   idf:
     source:
       type: idf
@@ -149,8 +194,8 @@ direct_dependencies:
 - espressif/esp_secure_cert_mgr
 - espressif/led_strip
 - espressif/mdns
-- francescopace/espectre
+- espressif/pedestrian_detect
 - idf
-manifest_hash: 00b2078f8cadf0c7407afb54738840dcc4226ec97795b9e81b5245dc01fb6490
+manifest_hash: e98ee724738d94507595ba4f743c63659211c5f2db1219da934f9f8c38602e22
 target: esp32s3
 version: 2.0.0

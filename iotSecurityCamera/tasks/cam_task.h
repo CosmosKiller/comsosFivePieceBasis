@@ -52,6 +52,17 @@ extern "C" {
  */
 esp_err_t cam_task_init();
 
+/**
+ * @brief Copy one JPEG out of the camera ring and release the FB immediately.
+ *
+ * Caller must free(*jpg_copy). Do not hold the camera FB across network I/O.
+ *
+ * @param[out] jpg_copy Heap buffer with JPEG bytes
+ * @param[out] jpg_len  Length of JPEG
+ * @return ESP_OK on success
+ */
+esp_err_t cam_task_copy_jpeg(uint8_t **jpg_copy, size_t *jpg_len);
+
 #ifdef __cplusplus
 }
 #endif

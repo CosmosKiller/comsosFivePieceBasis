@@ -21,7 +21,7 @@ Human ↔ Architect agreement. Platform choices, HW/SW partition, and phased pla
 
 ### One-sentence product
 
-A **six-SKU** Matter / Home Assistant device family: door contact + alarm, dual-mode button, environmental desk display, bedside lamp, outdoor **Matter camera intercom** (video now, 2-way later), and **HTTPS MJPEG security camera** (HA `camera.*` wrapper; still JPEG `/capture`; siren OnOff).
+A **six-SKU** Matter / Home Assistant device family: door contact + alarm, dual-mode button, environmental desk display, bedside lamp, outdoor **Matter camera intercom** (video now, 2-way later), and **RTSP security camera** (MJPEG video + L16 mic; siren OnOff).
 
 ### Success criteria
 
@@ -71,7 +71,7 @@ A **six-SKU** Matter / Home Assistant device family: door contact + alarm, dual-
 | SKU 5 Matter entities | **Doorbell + PIR + tamper + siren** (carrier) only | Native Matter on P4; **no camera cluster**; **no semantic tags**; **no HA package for now** |
 | SKU 5 power | USB / kit supply | **Battery / Power Source out of scope** for this SKU |
 | SKU 5 Flux role | **Outdoor expansion carrier** | Doorbell, PIR, tamper, siren (no battery sense in v1 FW) |
-| SKU 6 main board | **Seeed XIAO ESP32-S3 Sense** (OV3660 DVP) | HTTPS MJPEG; HA `camera.*` via MJPEG IP Camera |
+| SKU 6 main board | **Seeed XIAO ESP32-S3 Sense** (OV3660 DVP) | RTSP MJPEG+L16; no HTTPS server |
 | SKU 6 product role | **MJPEG security camera** | Video + still JPEG + siren OnOff; **no doorbell / PIR / tamper** |
 | SKU 6 deferred | **Siren** + **presence** ([espectre](https://github.com/francescopace/espectre) CSI) | Not in v1 feature set |
 | SKU 6 HA | **Package = stream wrapper** (OnOff gate + MJPEG UI camera) | No Matter native camera entity |
@@ -103,7 +103,7 @@ Once carrier GPIOs are locked, keep [HARDWARE.md](HARDWARE.md) as GPIO source of
 | Home Assistant | Matter / Wi-Fi | ↔ | Commission + entities |
 | User (SKU 3) | Touch LCD + optional carrier sensors | → | Local UI + env data |
 | User (SKU 5) | Doorbell / PIR / tamper / siren + RTSP A/V | → | go2rtc/ffplay; no HA package |
-| User (SKU 6) | HTTPS MJPEG + still JPEG + siren | → | HA package wraps stream; still URL `/capture`; siren OnOff |
+| User (SKU 6) | RTSP MJPEG + L16 mic + siren | → | Stream gate OnOff; live URL `rtsp://<ip>:554/`; siren OnOff |
 | Waveshare main PCB | USB-C, battery, radios, onboard sensors | — | Product compute (3 / 5) |
 | Flux carrier | Headers / sensors / outdoor I/O | — | Expansion only |
 
@@ -133,9 +133,9 @@ Once carrier GPIOs are locked, keep [HARDWARE.md](HARDWARE.md) as GPIO source of
 ```text
 [ XIAO ESP32-S3 Sense + OV3660 ]
               │
-   Matter OnOff stream gate + HTTPS MJPEG /stream
-   HA: MJPEG IP Camera entity (no Matter camera cluster)
-   Still JPEG GET /capture (same stream gate); CSI presence (espectre)
+   Matter OnOff stream gate + RTSP MJPEG/L16 on :554
+   HA: stream gate only (no Matter camera cluster, no HTTPS MJPEG)
+   CSI presence (espectre) later
    Siren OnOff on GPIO1 (D0), same blink as SKU 5
    Out of scope: doorbell / PIR / tamper
 ```
@@ -151,8 +151,8 @@ Once carrier GPIOs are locked, keep [HARDWARE.md](HARDWARE.md) as GPIO source of
 | Matter + Wi-Fi host (SKU 5) | P4 + Hosted | `iotDoorIntercom/p4_app` | Matter owns STA |
 | Wi-Fi/BLE adapter (SKU 5) | C6 on WIFI6 board | `$KVS_SDK_PATH/examples/network_adapter` | No app logic on C6 |
 | Security I/O (SKU 5) | Carrier → P4 GPIO27/32/33/46/21/22/28 | `iotDoorIntercom/` tasks | Locked map in HARDWARE.md |
-| MJPEG camera (SKU 6) | S3 Sense OV3660 | `cam_task` + `http_stream_task` | HA MJPEG IP Camera + OnOff gate |
-| Snapshot (SKU 6) | S3 Sense OV3660 | `GET /capture` on the HTTPS server | Same stream gate as `/stream`; HA still-image URL |
+| RTSP camera (SKU 6) | S3 Sense OV3660 + PDM mic | `cam_task` + `rtsp_stream_task` | `rtsp://<ip>:554/`; OnOff gate |
+| Snapshot (SKU 6) | — | none | HTTPS `/capture` was removed with the HTTPS server |
 | Siren (SKU 6) | GPIO1 (XIAO D0) | `panic_alarm_task` | Matter OnOff; same blink as SKU 5; no tamper auto-start |
 | Doorbell/PIR/tamper (SKU 6) | — | **Out of scope** | Belong to SKU 5 only |
 

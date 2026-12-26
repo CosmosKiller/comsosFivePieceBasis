@@ -1,13 +1,5 @@
-# HTTPS certs for `/stream` (Beta)
+# Former HTTPS certs
 
-Self-signed PEMs embedded into `iotSecurityCamera` for HTTPS MJPEG.
-
-Regenerate:
-
-```bash
-./tools/certs/gen_security_camera_https.sh
-# optional IP SAN:
-./tools/certs/gen_security_camera_https.sh 192.168.1.50
-```
-
-Then rebuild the app.
+These PEMs were used when SKU 6 served MJPEG over HTTPS. The camera now serves
+video and microphone audio only on `rtsp://<device-ip>:554/`. The firmware no
+longer embeds these files.

@@ -1,11 +1,12 @@
-# Main component: MJPEG camera + Matter stream gate + siren (no doorbell/PIR/tamper)
+# Main component: RTSP A/V + Matter stream gate + siren + PIR (no doorbell/tamper)
 
-idf_component_register(SRCS "main.cpp" "matter_task.cpp" "csi_presence_task.cpp"
-                            "http_stream_task.c" "cam_task.c" "panic_alarm_task.c"
+idf_component_register(SRCS "main.cpp" "matter_task.cpp" "pir_presence_task.cpp"
+                            "person_detect_task.cpp" "relay_task.cpp"
+                            "cam_task.c" "panic_alarm_task.c"
+                            "pdm_mic_task.c" "rtsp_stream_task.c"
                        INCLUDE_DIRS "." "../tasks"
-                       REQUIRES esp_matter cosmos_matter_common cosmos_battery esp_http_server esp_https_server esp_psram
-                                francescopace__espectre
-                       EMBED_TXTFILES "certs/servercert.pem" "certs/prvtkey.pem")
+                       REQUIRES esp_matter cosmos_matter_common cosmos_battery esp_psram
+                                pedestrian_detect esp_driver_i2s)
 
 set_property(TARGET ${COMPONENT_LIB} PROPERTY CXX_STANDARD 17)
 target_compile_options(${COMPONENT_LIB} PRIVATE

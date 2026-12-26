@@ -1,9 +1,11 @@
 /**
  * @file main.cpp
- * @brief SKU6 Matter security camera: HTTPS MJPEG, stream gate, CSI occupancy, siren.
+ * @brief SKU6 Matter security camera: plain RTSP A/V, stream gate, PIR, siren.
  *
- * Doorbell / PIR / tamper belong to SKU5 (iotDoorIntercom). The siren blink
- * matches that app; HA OnOff is the only start/stop on this board.
+ * Doorbell and tamper stay on SKU5. The siren blink matches that app; HA OnOff
+ * is the only start/stop on this board. PIR does not start the siren.
+ * Live A/V with mic: rtsp://&lt;ip&gt;:554/ (no TLS), gated by the same Matter OnOff.
+ * Relays on GPIO4 and GPIO6 are separate OnOff plug-in units.
  */
 
 #include <esp_err.h>
@@ -12,15 +14,21 @@
 
 #include <esp_matter.h>
 
+#include <app/server/Server.h>
+
 #include <cam_task.h>
 #include <cosmos_battery.h>
 #include <cosmos_battery_matter.h>
+#include <cosmos_matter_events.h>
 #include <cosmos_matter_ota.h>
-#include <csi_presence_task.h>
 #include <factory_reset_task.h>
-#include <http_stream_task.h>
 #include <matter_task.h>
 #include <panic_alarm_task.h>
+#include <pdm_mic_task.h>
+#include <person_detect_task.h>
+#include <pir_presence_task.h>
+#include <relay_task.h>
+#include <rtsp_stream_task.h>
 
 static const char *TAG = "app_main";
 
@@ -29,7 +37,7 @@ using namespace esp_matter::endpoint;
 
 uint16_t stream_gate_endpoint_id = 0;
 uint16_t siren_endpoint_id = 0;
-httpd_handle_t cam_server;
+uint16_t relay_endpoint_id[RELAY_COUNT] = {0, 0};
 
 extern "C" void app_main(void)
 {
@@ -47,6 +55,12 @@ extern "C" void app_main(void)
     err = panic_alarm_task_prepare();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "panic_alarm_task_prepare failed: %d", err);
+        return;
+    }
+
+    err = relay_task_prepare();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "relay_task_prepare failed: %d", err);
         return;
     }
 
@@ -83,9 +97,21 @@ extern "C" void app_main(void)
     siren_endpoint_id = endpoint::get_id(siren_ep);
     ESP_LOGI(TAG, "Siren OnOff endpoint ID: %d", siren_endpoint_id);
 
-    err = csi_presence_endpoint_create(node);
+    err = pir_presence_endpoint_create(node);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "csi_presence_endpoint_create failed: %d", err);
+        ESP_LOGE(TAG, "pir_presence_endpoint_create failed: %d", err);
+        return;
+    }
+
+    err = person_detect_endpoint_create(node);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "person_detect_endpoint_create failed: %d", err);
+        return;
+    }
+
+    err = relay_endpoint_create(node, relay_endpoint_id);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "relay_endpoint_create failed: %d", err);
         return;
     }
 
@@ -114,16 +140,39 @@ extern "C" void app_main(void)
         return;
     }
 
-    cam_server = http_server_task_start(NULL);
-    if (!cam_server) {
-        ESP_LOGE(TAG, "Failed to start MJPEG stream server");
+    err = pdm_mic_task_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "pdm_mic_task_init failed: %d", err);
         return;
     }
 
-    err = csi_presence_task_start();
+    err = rtsp_stream_task_start();
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "csi_presence_task_start failed: %d", err);
+        ESP_LOGE(TAG, "rtsp_stream_task_start failed: %d", err);
         return;
+    }
+
+    err = pir_presence_task_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "pir_presence_task_start failed: %d", err);
+        return;
+    }
+
+    /* The pedestrian model takes internal RAM that BLE commissioning needs. */
+    if (chip::Server::GetInstance().GetFabricTable().FabricCount() > 0) {
+        err = person_detect_task_start();
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "person_detect_task_start failed: %d", err);
+            return;
+        }
+    } else {
+        ESP_LOGI(TAG, "Person detection waits until Matter commissioning finishes");
+        cosmos_matter_set_commissioning_complete_hook([]() {
+            esp_err_t start_err = person_detect_task_start();
+            if (start_err != ESP_OK) {
+                ESP_LOGE(TAG, "person_detect_task_start failed: %d", start_err);
+            }
+        });
     }
 
     err = cosmos_battery_start();

@@ -1,14 +1,15 @@
 /**
  * @file matter_task.cpp
- * @brief Matter callbacks for SKU6 MJPEG camera (stream-gate and siren OnOff).
+ * @brief Matter callbacks for SKU6 RTSP camera (stream-gate and siren OnOff).
  */
 
 #include <esp_log.h>
 
 #include <cosmos_matter_events.h>
-#include <http_stream_task.h>
 #include <matter_task.h>
 #include <panic_alarm_task.h>
+#include <relay_task.h>
+#include <rtsp_stream_task.h>
 
 static const char *TAG = "matter_task";
 
@@ -18,6 +19,7 @@ using namespace chip::app::Clusters;
 
 extern uint16_t stream_gate_endpoint_id;
 extern uint16_t siren_endpoint_id;
+extern uint16_t relay_endpoint_id[RELAY_COUNT];
 
 void app_event_cb(const ChipDeviceEvent *event, intptr_t arg)
 {
@@ -38,7 +40,7 @@ esp_err_t app_attribute_update_cb(attribute::callback_type_t type, uint16_t endp
     if (type == PRE_UPDATE && endpoint_id == stream_gate_endpoint_id && cluster_id == OnOff::Id &&
         attribute_id == OnOff::Attributes::OnOff::Id && val != nullptr) {
         ESP_LOGI(TAG, "Stream gate %s", val->val.b ? "ON" : "OFF");
-        http_stream_task_service_enabled(val->val.b);
+        rtsp_stream_task_set_enabled(val->val.b);
     }
 
     if (type == PRE_UPDATE && endpoint_id == siren_endpoint_id && cluster_id == OnOff::Id &&
@@ -48,6 +50,16 @@ esp_err_t app_attribute_update_cb(attribute::callback_type_t type, uint16_t endp
             panic_alarm_task_init();
         } else {
             panic_alarm_task_deinit();
+        }
+    }
+
+    if (type == PRE_UPDATE && cluster_id == OnOff::Id && attribute_id == OnOff::Attributes::OnOff::Id &&
+        val != nullptr) {
+        for (uint8_t i = 0; i < RELAY_COUNT; i++) {
+            if (endpoint_id == relay_endpoint_id[i]) {
+                ESP_LOGI(TAG, "Relay %u %s", (unsigned)(i + 1), val->val.b ? "ON" : "OFF");
+                relay_task_set(i, val->val.b);
+            }
         }
     }
 

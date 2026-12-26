@@ -1,5 +1,7 @@
 #include <esp_camera.h>
 #include <esp_log.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include <cam_task.h>
 
@@ -25,7 +27,7 @@ esp_err_t cam_task_init()
         .pin_href = HREF_GPIO_NUM,
         .pin_pclk = PCLK_GPIO_NUM,
 
-        /* 20 MHz XCLK + HVGA JPEG: lighter frames for HTTPS MJPEG over Wi‑Fi. */
+        /* 20 MHz XCLK + HVGA JPEG: lighter frames for RTSP over Wi-Fi. */
         .xclk_freq_hz = 20000000,
         .ledc_timer = LEDC_TIMER_0,
         .ledc_channel = LEDC_CHANNEL_0,
@@ -44,5 +46,39 @@ esp_err_t cam_task_init()
         return err;
     }
 
+    return ESP_OK;
+}
+
+esp_err_t cam_task_copy_jpeg(uint8_t **jpg_copy, size_t *jpg_len)
+{
+    if (!jpg_copy || !jpg_len) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    camera_fb_t *fb = esp_camera_fb_get();
+    if (!fb) {
+        ESP_LOGE(TAG, "Camera capture failed");
+        return ESP_FAIL;
+    }
+
+    if (fb->format != PIXFORMAT_JPEG) {
+        if (!frame2jpg(fb, 80, jpg_copy, jpg_len)) {
+            ESP_LOGE(TAG, "JPEG compression failed");
+            esp_camera_fb_return(fb);
+            return ESP_FAIL;
+        }
+        esp_camera_fb_return(fb);
+        return ESP_OK;
+    }
+
+    *jpg_len = fb->len;
+    *jpg_copy = (uint8_t *)malloc(*jpg_len);
+    if (!*jpg_copy) {
+        ESP_LOGE(TAG, "JPEG copy alloc failed (%zu)", *jpg_len);
+        esp_camera_fb_return(fb);
+        return ESP_ERR_NO_MEM;
+    }
+    memcpy(*jpg_copy, fb->buf, *jpg_len);
+    esp_camera_fb_return(fb);
     return ESP_OK;
 }

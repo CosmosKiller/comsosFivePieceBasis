@@ -1,10 +1,9 @@
-# Cosmos security camera — Lovelace view (MJPEG stream wrapper)
+# Cosmos security camera — Lovelace view
 #
-# Camera entity: Settings → Devices & services → MJPEG IP Camera
-#   URL: https://<device-ip>/stream  (Verify SSL: off for Beta self-signed cert)
-#
-# SKU 6 has no Matter camera entity — this view + package wrap the HTTP stream.
-# Presence + siren entity ids land when firmware ships those endpoints.
+# Live video is rtsp://<device-ip>:554/ while the Matter stream gate is On.
+# SKU 6 has no Matter camera entity and no HTTPS MJPEG URL.
+# The picture-entity card below still expects camera.cosmos_security_camera
+# if an RTSP-capable camera entity is created outside this package.
 
 title: Security cam
 path: cosmos-security-cam

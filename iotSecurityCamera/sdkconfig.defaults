@@ -1,8 +1,5 @@
-# iotSecurityCamera — ESP32-S3 (XIAO Sense), Wi-Fi Matter + HTTPS MJPEG security camera.
+# iotSecurityCamera — ESP32-S3 (XIAO Sense), Wi-Fi Matter + RTSP A/V security camera.
 # Fresh setup: idf.py set-target esp32s3 && idf.py build
-
-# HTTPS /stream (embedded Beta self-signed cert). Disable only for lab HTTP bring-up.
-CONFIG_IOT_SECURITY_CAMERA_HTTPS_STREAM=y
 
 # XIAO ESP32-S3 Sense BOOT button is GPIO0 (C6 SKUs keep default GPIO9).
 CONFIG_FACTORY_RESET_BUTTON_GPIO=0
@@ -62,10 +59,16 @@ CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n
 CONFIG_ENABLE_WIFI_STATION=y
 # Home WPA2/WPA3-Personal only. Enterprise is what pulls the full CA bundle.
 CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
+# Matter TLS still needs record buffers. Keep them in PSRAM so internal RAM
+# stays available for Wi-Fi and lwIP during commissioning.
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 
-# No bridged devices. The bridge component reserves one slot plus the aggregator,
-# so 2 is the smallest count that still compiles (bridged-device array length 0).
-CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT=2
+# One slot per endpoint, including the root node. This image creates eight:
+# root, stream gate, siren, PIR occupancy, person occupancy, two relays, and battery.
+# The OTA requestor is a cluster on the root, not another endpoint. The
+# bridge component reserves one slot plus the aggregator, so the count must
+# stay at least 2 or the bridged-device array length goes negative.
+CONFIG_ESP_MATTER_MAX_DYNAMIC_ENDPOINT_COUNT=8
 
 CONFIG_ENABLE_OTA_REQUESTOR=y
 CONFIG_MBEDTLS_HKDF_C=y
@@ -75,7 +78,7 @@ CONFIG_BUTTON_LONG_PRESS_TIME_MS=5000
 
 
 # Endpoints created in app_main (plus the Matter root node and its OTA requestor):
-#   on/off plug-in unit (stream gate), mounted on/off (siren), occupancy, power source.
+#   on/off plug-in unit (stream gate and two relays), mounted on/off (siren), occupancy, power source.
 # Those device types require OnOff, Identify, Groups, Scenes, Occupancy, Power Source,
 # and the root commissioning clusters. Everything else stays out of the image.
 CONFIG_SUPPORT_BOOLEAN_STATE_CLUSTER=n

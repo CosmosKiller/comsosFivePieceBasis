@@ -1,10 +1,13 @@
 # Name,   Type, SubType, Offset,  Size, Flags
-# Note: Firmware partition offset needs to be 64K aligned, initial 36K (9 sectors) are reserved for bootloader and partition table
+# XIAO ESP32-S3 Sense is 8 MB. Both OTA slots are 0x3E0000 (3.75 MB), the
+# largest equal 64 KB-aligned pair that still leaves the 24 KB factory NVS.
+# fctry moved from 0x3E0000. A board flashed with the old table must have
+# that 24 KB copied to 0x7E0000 before an image grows over the old address.
 esp_secure_cert,  0x3F, ,0xd000,    0x2000, encrypted
 nvs,      data, nvs,     0x10000,   0xC000,
 nvs_keys, data, nvs_keys,,          0x1000, encrypted
 otadata,  data, ota,     ,          0x2000
 phy_init, data, phy,     ,          0x1000,
-ota_0,    app,  ota_0,   0x20000,   0x1E0000,
-ota_1,    app,  ota_1,   0x200000,  0x1E0000,
-fctry,    data, nvs,     0x3E0000,  0x6000
+ota_0,    app,  ota_0,   0x20000,   0x3E0000,
+ota_1,    app,  ota_1,   0x400000,  0x3E0000,
+fctry,    data, nvs,     0x7E0000,  0x6000
