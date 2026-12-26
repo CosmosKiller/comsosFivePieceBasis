@@ -9,7 +9,7 @@
 #
 # Prerequisites
 #   1. Commission Matter.
-#   2. Point an RTSP viewer, go2rtc, or a Generic Camera at rtsp://<device-ip>:554/.
+#   2. Point go2rtc at rtsp://<device-ip>:554/ and transcode to H.264 + AAC for Generic Camera.
 #   3. Replace TODO entity ids after commissioning.
 #   4. Add lovelace/cosmos_security_camera.yaml as a dashboard view.
 #

@@ -27,8 +27,9 @@ Device/SKU HA YAML that ships with firmware documentation. **Canonical** locatio
 
 SKU 6 has **no Matter camera entity** and **no HTTPS MJPEG server**. Live video and microphone audio stay open on `rtsp://<device-ip>:554/`. The Matter stream gate is deferred.
 
-1. Open `rtsp://<device-ip>:554/` in an RTSP client, add that URL to go2rtc, or use it as a Generic Camera stream source.
-2. The old MJPEG IP Camera URLs `https://<device-ip>/stream` and `https://<device-ip>/capture` are gone.
+1. Point go2rtc at `rtsp://<device-ip>:554/`, and add an ffmpeg source that transcodes video to H.264 and audio to AAC. The camera sends MJPEG and L16, and Home Assistant live view needs H.264 plus AAC.
+2. In Generic Camera, set Stream Source to `rtsp://<ha-ip>:8554/cosmos_security_camera?video=h264&audio=aac`, set RTSP transport to TCP, and set Still Image URL to `http://<ha-ip>:1984/api/frame.jpeg?src=cosmos_security_camera`.
+3. The old MJPEG IP Camera URLs `https://<device-ip>/stream` and `https://<device-ip>/capture` are gone.
 
 ## Install security-cam Lovelace view
 
