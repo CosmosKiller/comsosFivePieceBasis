@@ -3,7 +3,7 @@
  * @brief On-device pedestrian detection published as its own Matter occupancy endpoint.
  *
  * PIR occupancy stays the motion sensor. This endpoint reports a person in the
- * camera frame. It does not start the siren or the stream gate.
+ * camera frame. It does not start the siren.
  */
 
 #ifndef PERSON_DETECT_TASK_H_

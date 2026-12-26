@@ -1,11 +1,11 @@
 /**
  * @file main.cpp
- * @brief SKU6 Matter security camera: plain RTSP A/V, stream gate, PIR, siren.
+ * @brief SKU6 Matter security camera: plain RTSP A/V, PIR, siren.
  *
  * Doorbell and tamper stay on SKU5. The siren blink matches that app; HA OnOff
  * is the only start/stop on this board. PIR does not start the siren.
- * Live A/V with mic: rtsp://&lt;ip&gt;:554/ (no TLS), gated by the same Matter OnOff.
- * Relays on GPIO4 and GPIO6 are separate OnOff plug-in units.
+ * Live A/V with mic stays open at rtsp://&lt;ip&gt;:554/ (no TLS). The stream-gate
+ * OnOff is deferred. Relays on GPIO4 and GPIO6 are separate OnOff plug-in units.
  */
 
 #include <esp_err.h>
@@ -35,7 +35,6 @@ static const char *TAG = "app_main";
 using namespace esp_matter;
 using namespace esp_matter::endpoint;
 
-uint16_t stream_gate_endpoint_id = 0;
 uint16_t siren_endpoint_id = 0;
 uint16_t relay_endpoint_id[RELAY_COUNT] = {0, 0};
 
@@ -99,16 +98,6 @@ extern "C" void app_main(void)
         ESP_LOGE(TAG, "Failed to create Matter node");
         return;
     }
-
-    on_off_plug_in_unit::config_t stream_cfg;
-    stream_cfg.on_off.on_off = false;
-    endpoint_t *stream_ep = on_off_plug_in_unit::create(node, &stream_cfg, ENDPOINT_FLAG_NONE, NULL);
-    if (!stream_ep) {
-        ESP_LOGE(TAG, "Failed to create stream-gate endpoint");
-        return;
-    }
-    stream_gate_endpoint_id = endpoint::get_id(stream_ep);
-    ESP_LOGI(TAG, "MJPEG stream-gate OnOff endpoint ID: %d", stream_gate_endpoint_id);
 
     mounted_on_off_control::config_t siren_cfg;
     siren_cfg.on_off.on_off = false;

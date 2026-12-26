@@ -133,8 +133,8 @@ Once carrier GPIOs are locked, keep [HARDWARE.md](HARDWARE.md) as GPIO source of
 ```text
 [ XIAO ESP32-S3 Sense + OV3660 ]
               │
-   Matter OnOff stream gate + RTSP MJPEG/L16 on :554
-   HA: stream gate only (no Matter camera cluster, no HTTPS MJPEG)
+   RTSP MJPEG/L16 on :554, always open after commissioning
+   HA: RTSP live view (no Matter camera cluster, no HTTPS MJPEG, stream gate deferred)
    CSI presence (espectre) later
    Siren OnOff on GPIO1 (D0), same blink as SKU 5
    Out of scope: doorbell / PIR / tamper
@@ -219,5 +219,5 @@ Once carrier GPIOs are locked, keep [HARDWARE.md](HARDWARE.md) as GPIO source of
 ### Phase 4 — HA / manufacturing
 
 - [x] HA: SKU 6 stream-wrapper package; SKU 5 **no package** (RTSP/go2rtc + Matter I/O)
-- [ ] Slim SKU 6 firmware to video/stream-gate only (drop inherited doorbell/PIR/tamper code)
+- [ ] Slim SKU 6 firmware to the current RTSP and Matter endpoints (drop leftover unused code)
 - [x] BUILD.md targets for in-tree `c6_app` / `p4_app` (no `KVS_SDK_PATH`)

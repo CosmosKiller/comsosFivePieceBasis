@@ -5,7 +5,7 @@ Device/SKU HA YAML that ships with firmware documentation. **Canonical** locatio
 | Path | Purpose |
 |------|---------|
 | [packages/cosmos_door_sensor.yaml](packages/cosmos_door_sensor.yaml) | Low-battery notify + latch — `iotDoorSensor` |
-| [packages/cosmos_security_camera.yaml](packages/cosmos_security_camera.yaml) | Stream gate + presence/siren/auto-off — `iotSecurityCamera` (SKU 6) |
+| [packages/cosmos_security_camera.yaml](packages/cosmos_security_camera.yaml) | Siren notify — `iotSecurityCamera` (SKU 6) |
 | [packages/cosmos_security.yaml](packages/cosmos_security.yaml) | Intrusion alarm for door/window trips (strobe + sirens) |
 | [lovelace/cosmos_security_camera.yaml](lovelace/cosmos_security_camera.yaml) | Security-cam dashboard view (stock cards) |
 | [secrets.yaml.example](secrets.yaml.example) | Optional stream URL note (camera is UI-configured) |
@@ -25,11 +25,10 @@ Device/SKU HA YAML that ships with firmware documentation. **Canonical** locatio
 
 ## Add SKU 6 RTSP camera
 
-SKU 6 has **no Matter camera entity** and **no HTTPS MJPEG server**. Live video and microphone audio are on `rtsp://<device-ip>:554/` while the Matter stream gate is On.
+SKU 6 has **no Matter camera entity** and **no HTTPS MJPEG server**. Live video and microphone audio stay open on `rtsp://<device-ip>:554/`. The Matter stream gate is deferred.
 
-1. Enable the Matter **stream gate** switch.
-2. Open `rtsp://<device-ip>:554/` in an RTSP client, or add that URL to go2rtc.
-3. The old MJPEG IP Camera URLs `https://<device-ip>/stream` and `https://<device-ip>/capture` are gone.
+1. Open `rtsp://<device-ip>:554/` in an RTSP client, add that URL to go2rtc, or use it as a Generic Camera stream source.
+2. The old MJPEG IP Camera URLs `https://<device-ip>/stream` and `https://<device-ip>/capture` are gone.
 
 ## Install security-cam Lovelace view
 
@@ -51,10 +50,9 @@ After commissioning each unit, add its `switch.*_siren` to the **Security System
 
 | Role | Typical domain | Used as |
 |------|----------------|---------|
-| Stream gate (OnOff) | `switch.*` | Enable / disable RTSP `rtsp://<device-ip>:554/` |
+| Live view | RTSP URL | `rtsp://<device-ip>:554/` stays open. Stream gate deferred |
 | Presence | `binary_sensor.*` | Matter occupancy. Wire the package TODO after commissioning |
 | Siren | `switch.*` | Matter OnOff. On = blink GPIO1; Off = silence |
-| Auto-off helper | `input_number.*` | Minutes until stream gate Off |
 
 ## Entity checklist (SKU 5 door intercom)
 

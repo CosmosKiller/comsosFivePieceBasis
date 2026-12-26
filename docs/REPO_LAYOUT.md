@@ -18,7 +18,7 @@ cosmosFivePieceBasis/
 ├── iotEnvironmentalSensor/
 ├── iotBedsideLamp/
 ├── iotDoorIntercom/               # SKU5 split: c6/ + p4/ + shared/ (path-deps to esp-matter/KVS)
-└── iotSecurityCamera/             # SKU6 XIAO S3 Sense — HTTPS MJPEG + stream-gate OnOff
+└── iotSecurityCamera/             # SKU6 XIAO S3 Sense — RTSP A/V, siren, PIR, relays
 ```
 
 **Layout (Option B — consistent across all apps)**

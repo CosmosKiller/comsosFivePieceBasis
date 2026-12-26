@@ -1,6 +1,6 @@
 /**
  * @file rtsp_stream_task.c
- * @brief Minimal plain-TCP RTSP server: MJPEG (PT 26) + L16 mono audio, stream-gate aware.
+ * @brief Minimal plain-TCP RTSP server: MJPEG (PT 26) + L16 mono audio.
  */
 
 #include <errno.h>
@@ -39,7 +39,6 @@
 #define JPEG_WIDTH_BLOCKS  60
 #define JPEG_HEIGHT_BLOCKS 40
 
-static volatile bool s_gate_on;
 static volatile bool s_playing;
 static volatile int s_client_fd = -1;
 static SemaphoreHandle_t s_client_mu;
@@ -206,13 +205,6 @@ static void handle_rtsp_request(int fd, char *req)
     }
 
     if (strncmp(req, "DESCRIBE", 8) == 0) {
-        if (!s_gate_on) {
-            char hdr[128];
-            snprintf(hdr, sizeof(hdr),
-                     "RTSP/1.0 404 Not Found\r\nCSeq: %d\r\nContent-Length: 0\r\n\r\n", cseq);
-            send_all(fd, hdr, strlen(hdr));
-            return;
-        }
         /* Match ESPHome-style controls so go2rtc/VLC SETUP paths stay simple. */
         static const char *sdp =
             "v=0\r\n"
@@ -276,7 +268,7 @@ static void media_task(void *arg)
         fd = s_client_fd;
         xSemaphoreGive(s_client_mu);
 
-        if (fd < 0 || !s_playing || !s_gate_on) {
+        if (fd < 0 || !s_playing) {
             vTaskDelay(pdMS_TO_TICKS(50));
             continue;
         }
@@ -321,9 +313,6 @@ static void client_session(int fd)
     size_t used = 0;
 
     while (true) {
-        if (!s_gate_on) {
-            break;
-        }
         int n = recv(fd, buf + used, sizeof(buf) - used - 1, 0);
         if (n <= 0) {
             break;
@@ -391,7 +380,7 @@ static void listen_task(void *arg)
         return;
     }
 
-    ESP_LOGI(TAG, "RTSP A/V ready at rtsp://<device-ip>:%d/ (MJPEG+L16, gate-controlled, no TLS)",
+    ESP_LOGI(TAG, "RTSP A/V ready at rtsp://<device-ip>:%d/ (MJPEG+L16, always on, no TLS)",
              RTSP_STREAM_PORT);
 
     while (true) {
@@ -399,13 +388,6 @@ static void listen_task(void *arg)
         socklen_t peer_len = sizeof(peer);
         int fd = accept(listen_fd, (struct sockaddr *)&peer, &peer_len);
         if (fd < 0) {
-            continue;
-        }
-
-        if (!s_gate_on) {
-            static const char *deny = "RTSP/1.0 404 Not Found\r\nCSeq: 1\r\nContent-Length: 0\r\n\r\n";
-            send_all(fd, deny, strlen(deny));
-            close(fd);
             continue;
         }
 
@@ -438,15 +420,6 @@ esp_err_t rtsp_stream_task_start(void)
                                         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
+    pdm_mic_task_set_enabled(true);
     return ESP_OK;
-}
-
-void rtsp_stream_task_set_enabled(bool enable)
-{
-    ESP_LOGI(TAG, "Stream %s", enable ? "enabled" : "disabled");
-    s_gate_on = enable;
-    pdm_mic_task_set_enabled(enable);
-    if (!enable) {
-        kick_client();
-    }
 }

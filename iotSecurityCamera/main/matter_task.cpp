@@ -1,6 +1,6 @@
 /**
  * @file matter_task.cpp
- * @brief Matter callbacks for SKU6 RTSP camera (stream-gate and siren OnOff).
+ * @brief Matter callbacks for SKU6 RTSP camera (siren and relay OnOff).
  */
 
 #include <esp_log.h>
@@ -9,7 +9,6 @@
 #include <matter_task.h>
 #include <panic_alarm_task.h>
 #include <relay_task.h>
-#include <rtsp_stream_task.h>
 
 static const char *TAG = "matter_task";
 
@@ -17,7 +16,6 @@ using namespace esp_matter;
 using namespace esp_matter::attribute;
 using namespace chip::app::Clusters;
 
-extern uint16_t stream_gate_endpoint_id;
 extern uint16_t siren_endpoint_id;
 extern uint16_t relay_endpoint_id[RELAY_COUNT];
 
@@ -36,12 +34,6 @@ esp_err_t app_attribute_update_cb(attribute::callback_type_t type, uint16_t endp
                                   uint32_t attribute_id, esp_matter_attr_val_t *val, void *priv_data)
 {
     (void)priv_data;
-
-    if (type == PRE_UPDATE && endpoint_id == stream_gate_endpoint_id && cluster_id == OnOff::Id &&
-        attribute_id == OnOff::Attributes::OnOff::Id && val != nullptr) {
-        ESP_LOGI(TAG, "Stream gate %s", val->val.b ? "ON" : "OFF");
-        rtsp_stream_task_set_enabled(val->val.b);
-    }
 
     if (type == PRE_UPDATE && endpoint_id == siren_endpoint_id && cluster_id == OnOff::Id &&
         attribute_id == OnOff::Attributes::OnOff::Id && val != nullptr) {

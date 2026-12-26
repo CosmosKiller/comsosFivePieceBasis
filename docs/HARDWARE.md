@@ -989,10 +989,10 @@ Do not keep the XIAO S3 Sense (OV3660 DVP) as the camera solution on this carrie
 ## iotSecurityCamera (SKU 6)
 
 **Module:** [Seeed XIAO ESP32-S3 Sense](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) (OV3660 DVP, PID `0x3660`)  
-**Matter role:** OnOff **stream gate** + OnOff **siren** + PIR occupancy (no Matter camera cluster).  
-**Video:** plain RTSP `rtsp://<ip>:554/` (MJPEG + L16 mic). The stream follows the Matter stream gate.
+**Matter role:** OnOff **siren** + PIR occupancy + person occupancy + two relay OnOff switches (no Matter camera cluster). The stream-gate OnOff is deferred.  
+**Video:** plain RTSP `rtsp://<ip>:554/` (MJPEG + L16 mic). The live stream stays open.
 **PID (test):** `0x8006` — see [MANUFACTURING.md](MANUFACTURING.md).  
-**HA:** Package wraps the stream gate. Live view is the RTSP URL; there is no MJPEG HTTP camera URL.
+**HA:** Live view is the RTSP URL; there is no MJPEG HTTP camera URL.
 **Platform:** locked 2026-09-20 — [ARCHITECTURE.md](ARCHITECTURE.md) ADR-014.
 
 ### Product decisions (locked for v1)
@@ -1001,8 +1001,8 @@ Do not keep the XIAO S3 Sense (OV3660 DVP) as the camera solution on this carrie
 | ---- | ------ |
 | Main electronics | Seeed **XIAO ESP32-S3 Sense** |
 | Camera (now) | Onboard **OV3660** → RTSP MJPEG `rtsp://<ip>:554/` |
-| Audio | Onboard PDM mic → RTSP L16, same stream gate |
-| Matter | Stream-gate OnOff + siren OnOff + PIR occupancy + person occupancy + two relay OnOff switches (+ battery if kept); **no** doorbell / tamper |
+| Audio | Onboard PDM mic → RTSP L16, always available with the live stream |
+| Matter | Siren OnOff + PIR occupancy + person occupancy + two relay OnOff switches (+ battery if kept); stream gate deferred; **no** doorbell / tamper |
 | Siren | **GPIO1 (D0)** — same blink as SKU 5; latched until the Matter siren OnOff is Off |
 | Presence | **GPIO2 (D1)** — AM312-style PIR, active-high, 10 kΩ pull-down. Does not trip the siren |
 | Person | **Lab:** `pedestrian_detect` on a copied JPEG → second occupancy endpoint (`kVision`). Does not trip the siren |
@@ -1013,7 +1013,7 @@ Do not keep the XIAO S3 Sense (OV3660 DVP) as the camera solution on this carrie
 
 | Signal | Function |
 |--------|----------|
-| Stream gate | Matter OnOff — enables / disables RTSP clients and the mic |
+| Live view | RTSP `rtsp://<ip>:554/` stays open. The stream-gate button is deferred |
 | Siren | Matter OnOff — GPIO1 (XIAO D0), active-high. NPN + piezo; do not source the buzzer from the pin |
 | Presence | Matter occupancy — PIR on GPIO2 (XIAO D1), active-high |
 | Relay 1 | Matter OnOff — GPIO4 (XIAO D3), active-high. NPN or 3.3 V relay module; 10 kΩ pull-down; do not source the coil from the pin |
@@ -1022,8 +1022,8 @@ Do not keep the XIAO S3 Sense (OV3660 DVP) as the camera solution on this carrie
 
 ### Bring-up checklist
 
-- [x] RTSP MJPEG + L16 streams while the Matter stream gate is On
-- [x] Matter stream gate
+- [x] RTSP MJPEG + L16 stays open after commissioning
+- [x] Stream-gate OnOff deferred
 - [ ] Slim firmware: remove inherited doorbell / PIR / tamper / siren tasks
 - [ ] Presence on hardware: ESPectre CSI occupancy while RTSP is on
 - [x] Siren blink on GPIO1 (D0); Matter OnOff starts and clears it
@@ -1045,5 +1045,5 @@ Camera DVP pins stay in `cam_task.h`. Do not reuse them for the siren.
 
 ### Firmware modules
 
-**App:** `iotSecurityCamera/` — `cam_task` + `rtsp_stream_task` (plain RTSP MJPEG+L16) + `pdm_mic_task` + Matter stream-gate OnOff + siren OnOff (`panic_alarm_task`) + `relay_task` (GPIO4 / GPIO6) + `pir_presence_task` (GPIO2) + `person_detect_task`. Doorbell and tamper are not in this app. RTSP URL `rtsp://<ip>:554/` is gated by the stream OnOff (no TLS on A/V).
+**App:** `iotSecurityCamera/` — `cam_task` + `rtsp_stream_task` (plain RTSP MJPEG+L16) + `pdm_mic_task` + siren OnOff (`panic_alarm_task`) + `relay_task` (GPIO4 / GPIO6) + `pir_presence_task` (GPIO2) + `person_detect_task`. Doorbell and tamper are not in this app. RTSP URL `rtsp://<ip>:554/` stays open after the listener starts (no TLS on A/V). The stream-gate OnOff is deferred.
 

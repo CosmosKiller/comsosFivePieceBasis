@@ -21,7 +21,7 @@ extern "C" {
 esp_err_t pdm_mic_task_init(void);
 
 /**
- * @brief Start or stop capture. Called from the Matter stream-gate path.
+ * @brief Start or stop capture. RTSP enables the mic when the listener starts.
  */
 void pdm_mic_task_set_enabled(bool enable);
 
