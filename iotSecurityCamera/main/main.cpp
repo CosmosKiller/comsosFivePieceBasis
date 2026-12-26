@@ -39,6 +39,29 @@ uint16_t stream_gate_endpoint_id = 0;
 uint16_t siren_endpoint_id = 0;
 uint16_t relay_endpoint_id[RELAY_COUNT] = {0, 0};
 
+static esp_err_t start_av_and_person_detect(void)
+{
+    esp_err_t err = pdm_mic_task_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "pdm_mic_task_init failed: %d", err);
+        return err;
+    }
+
+    err = rtsp_stream_task_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "rtsp_stream_task_start failed: %d", err);
+        return err;
+    }
+
+    err = person_detect_task_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "person_detect_task_start failed: %d", err);
+        return err;
+    }
+
+    return ESP_OK;
+}
+
 extern "C" void app_main(void)
 {
     esp_err_t err = nvs_flash_init();
@@ -140,37 +163,26 @@ extern "C" void app_main(void)
         return;
     }
 
-    err = pdm_mic_task_init();
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "pdm_mic_task_init failed: %d", err);
-        return;
-    }
-
-    err = rtsp_stream_task_start();
-    if (err != ESP_OK) {
-        ESP_LOGE(TAG, "rtsp_stream_task_start failed: %d", err);
-        return;
-    }
-
     err = pir_presence_task_start();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "pir_presence_task_start failed: %d", err);
         return;
     }
 
-    /* The pedestrian model takes internal RAM that BLE commissioning needs. */
+    /* RTSP, the mic, and the pedestrian model stay down until a fabric exists.
+     * Pairing does not need the listener, and those tasks take RAM and sockets
+     * that BLE and the Matter handshake use. */
     if (chip::Server::GetInstance().GetFabricTable().FabricCount() > 0) {
-        err = person_detect_task_start();
+        err = start_av_and_person_detect();
         if (err != ESP_OK) {
-            ESP_LOGE(TAG, "person_detect_task_start failed: %d", err);
             return;
         }
     } else {
-        ESP_LOGI(TAG, "Person detection waits until Matter commissioning finishes");
+        ESP_LOGI(TAG, "RTSP and person detection wait until Matter commissioning finishes");
         cosmos_matter_set_commissioning_complete_hook([]() {
-            esp_err_t start_err = person_detect_task_start();
+            esp_err_t start_err = start_av_and_person_detect();
             if (start_err != ESP_OK) {
-                ESP_LOGE(TAG, "person_detect_task_start failed: %d", start_err);
+                ESP_LOGE(TAG, "post-commissioning start failed: %d", start_err);
             }
         });
     }

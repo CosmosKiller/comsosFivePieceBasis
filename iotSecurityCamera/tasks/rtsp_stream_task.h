@@ -12,10 +12,11 @@ extern "C" {
 #define RTSP_STREAM_PORT 554
 
 /**
- * @brief Start the RTSP listener (call once after Wi-Fi / Matter bring-up).
+ * @brief Start the RTSP listener.
  *
- * Clients are accepted only while the Matter stream gate is On.
- * URL: rtsp://&lt;device-ip&gt;:554/
+ * Call after Matter commissioning when the board has no fabric yet.
+ * Safe to call more than once. Clients are accepted only while the
+ * Matter stream gate is On. URL: rtsp://&lt;device-ip&gt;:554/
  */
 esp_err_t rtsp_stream_task_start(void);
 

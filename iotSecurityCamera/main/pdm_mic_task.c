@@ -121,13 +121,17 @@ esp_err_t pdm_mic_task_init(void)
 
     ESP_LOGI(TAG, "PDM mic ready (CLK=%d DIN=%d %u Hz mono, soft_gain=%d)", PDM_MIC_CLK_GPIO, PDM_MIC_DIN_GPIO,
              PDM_MIC_SAMPLE_RATE_HZ, PDM_SOFT_GAIN);
+    if (s_enabled) {
+        s_enabled = false;
+        pdm_mic_task_set_enabled(true);
+    }
     return ESP_OK;
 }
 
 void pdm_mic_task_set_enabled(bool enable)
 {
     if (!s_rx) {
-        s_enabled = false;
+        s_enabled = enable;
         return;
     }
 
