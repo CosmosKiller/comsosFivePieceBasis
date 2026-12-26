@@ -188,6 +188,7 @@ Every firmware app in this monorepo must be Matter OTA-ready:
 | `CONFIG_ENABLE_OTA_REQUESTOR=y` | App `sdkconfig.defaults` (also in [matter-base](sdkconfig.defaults.matter-base)) |
 | `CONFIG_CHIP_OTA_IMAGE_BUILD=y` | App `sdkconfig.defaults` |
 | `CONFIG_DEVICE_SOFTWARE_VERSION_NUMBER` | App `sdkconfig.defaults` — must match `PROJECT_VER_NUMBER` |
+| `CONFIG_DEVICE_VENDOR_ID` / `CONFIG_DEVICE_PRODUCT_ID` | App `sdkconfig.defaults` — test VID `0xFFF2` and the SKU PID in [MANUFACTURING.md](MANUFACTURING.md). OTA providers offer an image only when both IDs match |
 | `PROJECT_VER` / `PROJECT_VER_NUMBER` | App `CMakeLists.txt` — `PROJECT_VER` is **`MAJOR.MINOR.PATCH`** |
 | `cosmos_matter_ota_configure()` | After `esp_matter::start()` in `main.cpp` |
 
