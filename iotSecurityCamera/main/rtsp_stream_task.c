@@ -25,19 +25,26 @@
 
 #define TAG "rtsp_stream"
 
-#define RTSP_RECV_BUF     1536
-#define RTP_JPEG_MTU      1400
-#define RTP_AUDIO_SAMPLES 320 /* 20 ms @ 16 kHz */
-#define VIDEO_INTERVAL_MS 100 /* ~10 FPS soft cap */
-#define VIDEO_PT          26
-#define AUDIO_PT          96 /* dynamic PT; matches ESPHome RTSP L16 SDP */
-#define VIDEO_HZ          90000
-#define JPEG_TYPE         1   /* 4:2:0 */
-#define JPEG_Q            255 /* Q-tables present in JPEG bitstream */
+#define RTSP_RECV_BUF       1536
+#define RTP_JPEG_SCAN_CHUNK 1200 /* scan bytes per packet; headers stay under a typical MTU */
+#define RTP_AUDIO_SAMPLES   320  /* 20 ms @ 16 kHz */
+#define VIDEO_INTERVAL_MS   100  /* ~10 FPS soft cap */
+#define VIDEO_PT            26
+#define AUDIO_PT            96 /* dynamic PT; matches ESPHome RTSP L16 SDP */
+#define VIDEO_HZ            90000
+#define JPEG_Q              255 /* dynamic tables, sent in the first packet of each frame */
+#define JPEG_QTABLE_MAX     128 /* luma + chroma, 8-bit coefficients */
 
-/* HVGA 480x320 → 8-pixel units for RFC 2435 */
-#define JPEG_WIDTH_BLOCKS  60
-#define JPEG_HEIGHT_BLOCKS 40
+typedef struct {
+    const uint8_t *scan; /*!< Entropy-coded scan, excluding the EOI marker. */
+    size_t scan_len;
+    uint8_t qtables[JPEG_QTABLE_MAX];
+    uint16_t qtable_len;
+    uint8_t type; /*!< RFC 2435 type: 0 = 4:2:2, 1 = 4:2:0; bit 6 if restart markers. */
+    uint8_t width_blocks;
+    uint8_t height_blocks;
+    uint16_t dri;
+} jpeg_rtp_frame_t;
 
 static volatile bool s_playing;
 static volatile int s_client_fd = -1;
@@ -153,28 +160,214 @@ static void write_rtp_header(uint8_t *out, bool marker, uint8_t pt, uint16_t seq
     out[11] = (uint8_t)(ssrc & 0xff);
 }
 
+static bool jpeg_marker_stands_alone(uint8_t marker)
+{
+    return marker == 0x01 || (marker >= 0xd0 && marker <= 0xd9);
+}
+
+/**
+ * @brief Split a baseline JPEG into the pieces an RFC 2435 packet carries.
+ *
+ * FFmpeg, and therefore go2rtc, rebuilds the JPEG headers itself. The RTP
+ * payload must be quantization tables plus entropy-coded scan data, not the
+ * camera's JPEG file.
+ */
+static bool jpeg_parse_rtp(const uint8_t *jpg, size_t jpg_len, jpeg_rtp_frame_t *out)
+{
+    if (!jpg || !out || jpg_len < 4 || jpg[0] != 0xff || jpg[1] != 0xd8) {
+        return false;
+    }
+
+    memset(out, 0, sizeof(*out));
+    uint8_t table_seen = 0;
+    bool have_sof = false;
+    size_t i = 2;
+
+    while (i + 1 < jpg_len) {
+        if (jpg[i] != 0xff) {
+            return false;
+        }
+        while (i < jpg_len && jpg[i] == 0xff) {
+            i++;
+        }
+        if (i >= jpg_len) {
+            return false;
+        }
+        uint8_t marker = jpg[i++];
+        if (marker == 0xd9) {
+            return false;
+        }
+        if (jpeg_marker_stands_alone(marker)) {
+            continue;
+        }
+        if (i + 1 >= jpg_len) {
+            return false;
+        }
+        size_t seglen = ((size_t)jpg[i] << 8) | jpg[i + 1];
+        if (seglen < 2 || i + seglen > jpg_len) {
+            return false;
+        }
+        const uint8_t *seg = jpg + i + 2;
+        size_t seg_data = seglen - 2;
+
+        if (marker == 0xdb) {
+            size_t off = 0;
+            while (off < seg_data) {
+                uint8_t pq_tq = seg[off++];
+                uint8_t precision = (uint8_t)(pq_tq >> 4);
+                uint8_t table_id = (uint8_t)(pq_tq & 0x0f);
+                if (precision != 0 || table_id > 1 || off + 64 > seg_data) {
+                    return false;
+                }
+                memcpy(out->qtables + (size_t)table_id * 64, seg + off, 64);
+                table_seen |= (uint8_t)(1u << table_id);
+                off += 64;
+            }
+        } else if (marker == 0xc0) {
+            if (seg_data < 6 || seg[0] != 8 || seg[5] != 3) {
+                return false;
+            }
+            uint16_t height = (uint16_t)(((uint16_t)seg[1] << 8) | seg[2]);
+            uint16_t width = (uint16_t)(((uint16_t)seg[3] << 8) | seg[4]);
+            if (width == 0 || height == 0 || width > 2040 || height > 2040) {
+                return false;
+            }
+            if (seg_data < 6u + 3u * 3u) {
+                return false;
+            }
+            uint8_t y_samp = 0;
+            int chroma = 0;
+            for (int c = 0; c < 3; c++) {
+                uint8_t samp = seg[7 + c * 3];
+                if (samp == 0x11) {
+                    chroma++;
+                } else if (samp == 0x21 || samp == 0x22) {
+                    if (y_samp != 0) {
+                        return false;
+                    }
+                    y_samp = samp;
+                } else {
+                    return false;
+                }
+            }
+            if (chroma != 2) {
+                return false;
+            }
+            if (y_samp == 0x22) {
+                out->type = 1; /* 4:2:0 */
+            } else if (y_samp == 0x21) {
+                out->type = 0; /* 4:2:2 */
+            } else {
+                return false;
+            }
+            out->width_blocks = (uint8_t)((width + 7) / 8);
+            out->height_blocks = (uint8_t)((height + 7) / 8);
+            have_sof = true;
+        } else if (marker == 0xdd) {
+            if (seg_data < 2) {
+                return false;
+            }
+            out->dri = (uint16_t)(((uint16_t)seg[0] << 8) | seg[1]);
+        } else if (marker == 0xda) {
+            if (!have_sof || (table_seen & 0x1) == 0) {
+                return false;
+            }
+            size_t scan = i + seglen;
+            size_t end = scan;
+            bool saw_eoi = false;
+            while (end + 1 < jpg_len) {
+                if (jpg[end] != 0xff) {
+                    end++;
+                    continue;
+                }
+                uint8_t next = jpg[end + 1];
+                if (next == 0x00 || (next >= 0xd0 && next <= 0xd7)) {
+                    end += 2;
+                    continue;
+                }
+                if (next == 0xff) {
+                    end++;
+                    continue;
+                }
+                if (next == 0xd9) {
+                    saw_eoi = true;
+                    break;
+                }
+                return false;
+            }
+            if (!saw_eoi || end == scan) {
+                return false;
+            }
+            out->scan = jpg + scan;
+            out->scan_len = end - scan;
+            out->qtable_len = (table_seen & 0x2) ? 128 : 64;
+            if (out->dri != 0) {
+                out->type |= 0x40;
+            }
+            return true;
+        }
+
+        i += seglen;
+    }
+    return false;
+}
+
 static int send_jpeg_frame(int fd, const uint8_t *jpg, size_t jpg_len, uint32_t ts)
 {
+    jpeg_rtp_frame_t frame;
+    if (!jpeg_parse_rtp(jpg, jpg_len, &frame)) {
+        ESP_LOGW(TAG, "dropping JPEG that is not RFC 2435 baseline (%u bytes)", (unsigned)jpg_len);
+        return 0;
+    }
+
+    static bool s_logged_jpeg;
+    if (!s_logged_jpeg) {
+        ESP_LOGI(TAG, "RFC 2435 JPEG %ux%u type %u qtables %u scan %u",
+                 (unsigned)frame.width_blocks * 8, (unsigned)frame.height_blocks * 8,
+                 (unsigned)(frame.type & 0x3f), (unsigned)frame.qtable_len, (unsigned)frame.scan_len);
+        s_logged_jpeg = true;
+    }
+
     size_t offset = 0;
-    while (offset < jpg_len) {
-        size_t chunk = jpg_len - offset;
-        if (chunk > RTP_JPEG_MTU) {
-            chunk = RTP_JPEG_MTU;
+    while (offset < frame.scan_len) {
+        size_t chunk = frame.scan_len - offset;
+        if (chunk > RTP_JPEG_SCAN_CHUNK) {
+            chunk = RTP_JPEG_SCAN_CHUNK;
         }
-        bool last = (offset + chunk) >= jpg_len;
-        uint8_t pkt[12 + 8 + RTP_JPEG_MTU];
+        bool first = offset == 0;
+        bool last = (offset + chunk) >= frame.scan_len;
+        bool restart = (frame.type & 0x40) != 0;
+        uint8_t pkt[12 + 8 + 4 + 4 + JPEG_QTABLE_MAX + RTP_JPEG_SCAN_CHUNK];
+
         write_rtp_header(pkt, last, VIDEO_PT, s_rtp_seq_v++, ts, s_rtp_ssrc_v);
-        /* RFC 2435 JPEG header */
         pkt[12] = 0; /* type-specific */
         pkt[13] = (uint8_t)((offset >> 16) & 0xff);
         pkt[14] = (uint8_t)((offset >> 8) & 0xff);
         pkt[15] = (uint8_t)(offset & 0xff);
-        pkt[16] = JPEG_TYPE;
+        pkt[16] = frame.type;
         pkt[17] = JPEG_Q;
-        pkt[18] = JPEG_WIDTH_BLOCKS;
-        pkt[19] = JPEG_HEIGHT_BLOCKS;
-        memcpy(pkt + 20, jpg + offset, chunk);
-        if (send_interleaved_rtp(fd, 0, pkt, 20 + chunk) != 0) {
+        pkt[18] = frame.width_blocks;
+        pkt[19] = frame.height_blocks;
+
+        size_t n = 20;
+        if (restart) {
+            /* F=L=1 and count 0x3FFF: packets are not aligned to restart intervals. */
+            pkt[n++] = (uint8_t)(frame.dri >> 8);
+            pkt[n++] = (uint8_t)(frame.dri & 0xff);
+            pkt[n++] = 0xff;
+            pkt[n++] = 0xff;
+        }
+        if (first) {
+            pkt[n++] = 0; /* MBZ */
+            pkt[n++] = 0; /* 8-bit coefficients */
+            pkt[n++] = (uint8_t)(frame.qtable_len >> 8);
+            pkt[n++] = (uint8_t)(frame.qtable_len & 0xff);
+            memcpy(pkt + n, frame.qtables, frame.qtable_len);
+            n += frame.qtable_len;
+        }
+        memcpy(pkt + n, frame.scan + offset, chunk);
+        n += chunk;
+        if (send_interleaved_rtp(fd, 0, pkt, n) != 0) {
             return -1;
         }
         offset += chunk;
